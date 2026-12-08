@@ -1,0 +1,86 @@
+// Part definitions loaded from data/parts/*.json. All tuning lives in data.
+import binJson from "../../../../data/parts/bin.json" with { type: "json" };
+import rampJson from "../../../../data/parts/ramp.json" with { type: "json" };
+import sourceJson from "../../../../data/parts/source.json" with { type: "json" };
+import simJson from "../../../../data/sim.json" with { type: "json" };
+import type { PartDef, PartId, Tier, TierStats } from "../types.js";
+import type { Vec2 } from "../sim/physics/PhysicsBackend.js";
+
+function fail(id: string, msg: string): never {
+  throw new Error(`data/parts/${id}.json: ${msg}`);
+}
+
+function numbers(id: string, field: string, value: unknown): Record<string, number> {
+  if (typeof value !== "object" || value === null) fail(id, `${field} must be an object`);
+  for (const [k, v] of Object.entries(value)) {
+    if (typeof v !== "number" || !Number.isFinite(v)) fail(id, `${field}.${k} must be a number`);
+  }
+  return value as Record<string, number>;
+}
+
+/** Validates the shape of a part JSON file and returns it as a PartDef. */
+export function parsePartDef(json: unknown): PartDef {
+  const j = json as Record<string, unknown>;
+  const id = typeof j["id"] === "string" ? j["id"] : fail("?", "id must be a string");
+  if (typeof j["name"] !== "string") fail(id, "name must be a string");
+  const workshop = j["workshop"];
+  if (workshop !== 1 && workshop !== 2 && workshop !== 3 && workshop !== 4 && workshop !== 5) {
+    fail(id, "workshop must be 1-5");
+  }
+  const fp = numbers(id, "footprint", j["footprint"]);
+  const w = fp["w"];
+  const h = fp["h"];
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w === undefined || h === undefined || w < 1 || h < 1) {
+    fail(id, "footprint must have positive integer w and h");
+  }
+  if (typeof j["baseCost"] !== "number") fail(id, "baseCost must be a number");
+  if (typeof j["blueprintRequired"] !== "boolean") fail(id, "blueprintRequired must be a boolean");
+  const tiers = j["tiers"];
+  if (!Array.isArray(tiers) || tiers.length !== 3) fail(id, "tiers must have exactly 3 entries");
+  const t = tiers.map((x, i) => numbers(id, `tiers[${i}]`, x)) as [TierStats, TierStats, TierStats];
+  return {
+    id,
+    name: j["name"],
+    workshop,
+    footprint: { w, h },
+    baseCost: j["baseCost"],
+    tiers: t,
+    stats: numbers(id, "stats", j["stats"]),
+    blueprintRequired: j["blueprintRequired"],
+  };
+}
+
+export const PART_DEFS: ReadonlyMap<PartId, PartDef> = new Map(
+  [sourceJson, rampJson, binJson].map((j) => {
+    const def = parsePartDef(j);
+    return [def.id, def] as const;
+  }),
+);
+
+export function partDef(id: PartId): PartDef {
+  const def = PART_DEFS.get(id);
+  if (!def) throw new Error(`Unknown part "${id}"`);
+  return def;
+}
+
+/** A required stat (non-tiered) from a part's data file. */
+export function stat(def: PartDef, key: string): number {
+  const v = def.stats[key];
+  if (v === undefined) throw new Error(`data/parts/${def.id}.json: missing stats.${key}`);
+  return v;
+}
+
+/** A required per-tier stat from a part's data file. */
+export function tierStat(def: PartDef, tier: Tier, key: string): number {
+  const v = def.tiers[tier - 1]?.[key];
+  if (v === undefined) throw new Error(`data/parts/${def.id}.json: missing tiers[${tier - 1}].${key}`);
+  return v;
+}
+
+export interface SimConfig {
+  gravity: Vec2;
+  despawnMarginCells: number;
+  maxActiveMarbles: number;
+}
+
+export const SIM_CONFIG: SimConfig = simJson;

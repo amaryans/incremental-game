@@ -1,0 +1,13 @@
+{
+  "description": "Two opposed ramps. Marbles stall on the second ramp, collide and spill, so only some reach the bin. Sensitive to any drift.",
+  "machine": {
+    "version": 1,
+    "grid": { "w": 16, "h": 12 },
+    "parts": [
+      { "part": "source", "x": 1, "y": 0, "rot": 0 },
+      { "part": "ramp", "x": 1, "y": 2, "rot": 0, "config": { "length": 4 } },
+      { "part": "ramp", "x": 5, "y": 5, "rot": 0, "config": { "length": 4, "flip": 1 } },
+      { "part": "bin", "x": 2, "y": 9, "rot": 0 }
+    ]
+  }
+}

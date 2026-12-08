@@ -1,0 +1,12 @@
+{
+  "description": "One ramp carries each marble right and drops it into a bin.",
+  "machine": {
+    "version": 1,
+    "grid": { "w": 16, "h": 12 },
+    "parts": [
+      { "part": "source", "x": 1, "y": 0, "rot": 0 },
+      { "part": "ramp", "x": 1, "y": 2, "rot": 0, "config": { "length": 3 } },
+      { "part": "bin", "x": 5, "y": 4, "rot": 0 }
+    ]
+  }
+}

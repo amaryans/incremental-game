@@ -1,0 +1,11 @@
+{
+  "description": "Source drops straight into a bin below it.",
+  "machine": {
+    "version": 1,
+    "grid": { "w": 16, "h": 12 },
+    "parts": [
+      { "part": "source", "x": 3, "y": 0, "rot": 0 },
+      { "part": "bin", "x": 3, "y": 10, "rot": 0 }
+    ]
+  }
+}

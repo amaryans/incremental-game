@@ -1,0 +1,39 @@
+{
+  "rapier-deterministic": {
+    "01-straight-drop": {
+      "ticks": 1800,
+      "coins": 30,
+      "maxCombo": 1,
+      "payouts": 30,
+      "hash": "1d4d315ac86a3f49"
+    },
+    "02-ramp-to-bin": {
+      "ticks": 1800,
+      "coins": 29,
+      "maxCombo": 1,
+      "payouts": 29,
+      "hash": "06b977c6ba67236d"
+    },
+    "03-zigzag-jam": {
+      "ticks": 1800,
+      "coins": 9,
+      "maxCombo": 1,
+      "payouts": 9,
+      "hash": "dbae2269ba7eeb75"
+    },
+    "04-tiered-chute": {
+      "ticks": 1800,
+      "coins": 219,
+      "maxCombo": 1,
+      "payouts": 73,
+      "hash": "ca88191813746056"
+    },
+    "05-every-rotation": {
+      "ticks": 1800,
+      "coins": 24,
+      "maxCombo": 1,
+      "payouts": 24,
+      "hash": "c33c3e100b44154b"
+    }
+  }
+}

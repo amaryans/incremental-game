@@ -104,7 +104,9 @@ Tests live in `packages/*/test/**/*.test.ts` (or next to source as `*.test.ts`) 
   `exactOptionalPropertyTypes`. ESM only. Use `import type` for type-only imports.
 - Workspace packages are named `@rube/<folder>` and export TS source directly.
 - Write tests first for any core change; run golden replays after any physics change.
-  Regenerating golden hashes needs a human to confirm the machines still behave the same.
+  Regenerating golden hashes needs a human to confirm the machines still behave the same:
+  `RUBE_UPDATE_GOLDEN=1 npx vitest run packages/core/test/golden`.
+- New physics engines must pass `describeBackendContract` (`core/src/sim/physics/backend-contract.ts`).
 - Grid units are integer cells; rotation is quarter turns. Sim time is ticks (60/s).
 - UI palette: brass #B08D57, copper #B87333, soot #2B2622, parchment #E8DCC2,
   verdigris #4F8A7B, gold #F2C14E, signal red #C0392B. Never a dark-blue dashboard look.

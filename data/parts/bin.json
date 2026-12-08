@@ -1,0 +1,21 @@
+{
+  "id": "bin",
+  "name": "Bin",
+  "workshop": 1,
+  "footprint": { "w": 1, "h": 1 },
+  "baseCost": 10,
+  "blueprintRequired": false,
+  "stats": {
+    "wallThickness": 0.08,
+    "wallTop": 0.1,
+    "floorThickness": 0.1,
+    "sensorTop": 0.4,
+    "friction": 0.5,
+    "restitution": 0
+  },
+  "tiers": [
+    { "payout": 1 },
+    { "payout": 3 },
+    { "payout": 10 }
+  ]
+}

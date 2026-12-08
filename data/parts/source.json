@@ -1,0 +1,19 @@
+{
+  "id": "source",
+  "name": "Marble Source",
+  "workshop": 1,
+  "footprint": { "w": 1, "h": 1 },
+  "baseCost": 0,
+  "blueprintRequired": false,
+  "stats": {
+    "marbleRadius": 0.2,
+    "marbleFriction": 0.1,
+    "marbleRestitution": 0.3,
+    "marbleValue": 1
+  },
+  "tiers": [
+    { "intervalTicks": 60 },
+    { "intervalTicks": 30 },
+    { "intervalTicks": 15 }
+  ]
+}
