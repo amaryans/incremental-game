@@ -1,0 +1,17 @@
+{
+  "description": "Tier 3 source (4 marbles/s) into a steep quarter-turned chute, then a long ramp over a row of tier 2 bins.",
+  "tiers": { "source": 3, "bin": 2 },
+  "machine": {
+    "version": 1,
+    "grid": { "w": 16, "h": 12 },
+    "parts": [
+      { "part": "source", "x": 2, "y": 0, "rot": 0 },
+      { "part": "ramp", "x": 2, "y": 1, "rot": 1, "config": { "length": 2 } },
+      { "part": "ramp", "x": 0, "y": 4, "rot": 0, "config": { "length": 4 } },
+      { "part": "bin", "x": 4, "y": 8, "rot": 0 },
+      { "part": "bin", "x": 5, "y": 8, "rot": 0 },
+      { "part": "bin", "x": 6, "y": 8, "rot": 0 },
+      { "part": "bin", "x": 7, "y": 8, "rot": 0 }
+    ]
+  }
+}

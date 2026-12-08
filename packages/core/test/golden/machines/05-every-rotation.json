@@ -1,0 +1,22 @@
+{
+  "description": "Ramps in all four rotations and both flips, plus an upside-down bin, over a floor of bins. Exercises every geometry path.",
+  "machine": {
+    "version": 1,
+    "grid": { "w": 16, "h": 12 },
+    "parts": [
+      { "part": "source", "x": 7, "y": 0, "rot": 0 },
+      { "part": "ramp", "x": 6, "y": 2, "rot": 2, "config": { "length": 3, "flip": 1 } },
+      { "part": "ramp", "x": 3, "y": 3, "rot": 3, "config": { "length": 2 } },
+      { "part": "ramp", "x": 9, "y": 3, "rot": 1, "config": { "length": 2, "flip": 1 } },
+      { "part": "ramp", "x": 2, "y": 6, "rot": 0, "config": { "length": 4 } },
+      { "part": "ramp", "x": 9, "y": 6, "rot": 0, "config": { "length": 4, "flip": 1 } },
+      { "part": "bin", "x": 12, "y": 5, "rot": 2 },
+      { "part": "bin", "x": 5, "y": 11, "rot": 0 },
+      { "part": "bin", "x": 6, "y": 11, "rot": 0 },
+      { "part": "bin", "x": 7, "y": 11, "rot": 0 },
+      { "part": "bin", "x": 8, "y": 11, "rot": 0 },
+      { "part": "bin", "x": 9, "y": 11, "rot": 0 },
+      { "part": "bin", "x": 10, "y": 11, "rot": 0 }
+    ]
+  }
+}
