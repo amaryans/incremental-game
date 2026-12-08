@@ -1,0 +1,13 @@
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    include: [
+      "test/**/*.test.ts",
+      "packages/*/test/**/*.test.ts",
+      "packages/*/src/**/*.test.ts",
+      "tools/*/test/**/*.test.ts",
+    ],
+    passWithNoTests: false,
+  },
+});

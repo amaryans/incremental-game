@@ -1,0 +1,13 @@
+{
+  "name": "@rube/level-editor",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dev-only in-game editor mode.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@rube/render",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PixiJS renderer. Reads Sim snapshots only.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

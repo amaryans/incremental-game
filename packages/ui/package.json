@@ -1,0 +1,13 @@
+{
+  "name": "@rube/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "React overlay: part tray, menus, HUD.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

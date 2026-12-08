@@ -1,0 +1,13 @@
+{
+  "name": "@rube/balance-sim",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Headless scripted-player pacing check.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
