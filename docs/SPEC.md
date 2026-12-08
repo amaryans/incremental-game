@@ -1,0 +1,531 @@
+# Rube: Game Design and Build Spec
+
+Dec 8, 2026 · @Austin
+
+## Overview
+
+**Rube is a puzzle-automation incremental: build chain-reaction machines that turn one marble into thousands of coins, then spend those coins on parts that make bigger, stranger machines.** It is a premium PC game (Steam, $5.99 target) with a browser demo, a 6–10 hour main game, a real ending and an optional post-game.
+
+### Design pillars
+
+1. **The machine is the number.** Every bit of growth is visible: more marbles, longer chains, bigger payouts that burst across the screen. No hidden multipliers on a dashboard.
+2. **Clever beats grindy.** A smarter machine always out-earns waiting. Idle income exists, but it is tied to machines the player built.
+3. **Watchable in 5 seconds.** Any running machine should make a good GIF. Big chain reactions are the trailer.
+4. **Finishable.** One clear goal (power the Grand Contraption), reached in 6–10 hours. Post-game is optional.
+5. **Deterministic and fair.** The same machine always produces the same result, on every computer. That is what makes scores, replays and sharing trustworthy.
+
+### Scope targets
+
+| Item | Target |
+| --- | --- |
+| Main game length | 6–10 hours |
+| Workshops (worlds) | 5 + finale |
+| Machine parts | \~24 at launch |
+| Puzzle challenges | \~40 |
+| Platforms | Windows, macOS, Linux (Steam); browser demo (itch.io) |
+| Price | $5.99, no microtransactions |
+
+### What Rube is not
+
+- Not a dashboard of upgrade buttons. Upgrades are parts and part tiers you place.
+- Not a timed click-the-shapes run. There is no timer pressure on building.
+- Not a full sandbox physics toy. Parts snap to a grid, and behavior is predictable on purpose.
+
+## Art direction
+
+**Eccentric Victorian inventors in a steampunk workshop, with Factorio's readable industrial density.** Prototype art is AI-generated to move fast; every asset loads through a manifest so it can be swapped for commissioned art without code changes.
+
+### Look
+
+- **Setting:** cluttered inventors' workshops in side view (gravity runs down the screen). Brass, copper, riveted iron, walnut workbenches, green-glass gauges, warm lamplight, steam vents.
+- **Factorio influence:** parts read instantly at small sizes, machines look dense and purposeful, and everything moving looks mechanical: gears turn, belts crawl, pistons thump.
+- **Characters:** society members appear as portrait cameos on the handwritten notes (monocles, goggles, wild hair, one suspicious pigeon). No animated characters needed for the prototype.
+- **UI:** parchment and brass-plate panels, never the dark-blue dashboard look of the clone wave.
+
+### Palette
+
+| Role | Name | Hex |
+| --- | --- | --- |
+| Primary metal | Brass | #B08D57 |
+| Secondary metal | Copper | #B87333 |
+| Background | Soot | #2B2622 |
+| UI panels | Parchment | #E8DCC2 |
+| Accent / highlights | Verdigris | #4F8A7B |
+| Coins and payouts | Gold | #F2C14E |
+| Warnings, invalid placement | Signal red | #C0392B |
+
+### AI art pipeline
+
+1. **Lock one style prompt** and a reference sheet of 6–8 approved images; reuse the same prompt prefix for every asset so sprites match.
+2. **Sprite specs:** transparent PNG, orthographic side view, 128 px per grid cell, light from the top left, no baked shadows on the ground.
+3. **Animate in code, not in frames:** gears, fans and pendulums are separate layers that the renderer rotates or moves. One clean sprite per moving piece, far easier to generate consistently.
+4. **Human cleanup pass** on every asset: trim, fix edges, align to the grid, match the palette.
+5. **Asset manifest** (`assets/manifest.json`) maps each part id and tier to its sprite layers, anchor points and draw order. Missing art falls back to flat placeholder shapes, so code never blocks on art.
+
+### Launch note
+
+Steam asks developers to disclose AI-generated content on the store page. The research brief found that the most-played Next Fest demos carried no such disclosure, so plan to replace the most visible assets (capsule, key art, trailer shots, the Garage parts) with commissioned art before Next Fest. The manifest makes that a content swap, not a rewrite.
+
+## Core loop
+
+**Build, run, earn, upgrade.** The player builds a machine, runs it, and spends the coins on new parts. Two feeders keep it fresh: puzzle challenges hand out blueprints, and saved machines keep earning while the player is away.
+
+&#91;embedded content: core loop · 4 steps, 2 feeders\]
+
+The loop has no way to earn that bypasses building, so a better machine is always the answer.
+
+### Moment to moment
+
+- **Build mode (paused).** Grid-snapped placement, rotate, drag, delete, undo/redo. The simulation does not run while editing. A ghost preview shows each part's path or arc.
+- **Run mode.** The machine drops marbles from its Source at a fixed rate. Marbles hit parts, trigger chain reactions, and end in Bins that pay out. Speed controls: 1x, 2x, 4x, plus a pause and step-one-tick button for debugging.
+- **Payout feedback.** Each payout pops as floating coin numbers at the bin. Combos (one marble triggering 3+ payouts) get escalating sound pitch and particle bursts.
+
+### Idle layer
+
+- A machine that earns at least once in 60 seconds of run time can be **saved as a Production Line** (limited slots, upgradable).
+- Production Lines earn at their measured coins-per-minute while the game is closed, capped at 8 hours, at 50% efficiency. Watching them live runs at 100%.
+- Offline earnings are computed from the measured rate, not by simulating physics offline.
+
+## Parts catalog
+
+**26 parts across 5 workshops, each workshop adding one new physical idea.** Costs and stats are starting tuning values; all live in `data/parts/*.json` so designers can rebalance without code changes. Each part has 3 tiers bought with coins (tier 2 = 4x base cost, tier 3 = 16x).
+
+| Part | What it does | Workshop | Base cost (coins) | Key tunables |
+| --- | --- | --- | --- | --- |
+| Marble Source | Drops marbles at a fixed rate; one per machine | 1 Garage | free | rate 1/s (T2 2/s, T3 4/s) |
+| Ramp | Static angled track, 1–4 cells long | 1 Garage | 5 | friction 0.1 |
+| Bin | Catches marbles, pays out, removes the marble | 1 Garage | 10 | payout 1 (T2 3, T3 10) |
+| Funnel | Gathers marbles into one exit | 1 Garage | 15 | width 3 cells |
+| Bumper | Bounces marbles hard; pays 1 coin per hit | 1 Garage | 25 | restitution 1.2, 0.5s cooldown |
+| Splitter | Sends marbles left, right, left, right | 1 Garage | 40 | pattern L/R or L/L/R |
+| Domino Row | Falls when hit; last domino triggers what it touches | 1 Garage | 60 | 5 dominoes, resets after 3s |
+| Seesaw | Tips when weighted, launches whatever is on the other end | 1 Garage | 80 | pivot strength |
+| Gear Lift | Carries marbles straight up | 2 Clockworks | 150 | speed 2 cells/s |
+| Conveyor | Moves marbles sideways | 2 Clockworks | 120 | speed 3 cells/s |
+| Timer Gate | Opens every N seconds, batching marbles | 2 Clockworks | 200 | interval 2s |
+| Pendulum | Swings and smacks marbles along | 2 Clockworks | 250 | period 1.5s |
+| Spring Launcher | Fires a marble on contact | 2 Clockworks | 300 | launch force, angle |
+| Duplicator Press | 1 marble in, 2 marbles out, 1s cooldown | 3 Foundry | 1,000 | output 2 (T3 3) |
+| Magnet | Pulls steel marbles within a radius | 3 Foundry | 800 | radius 3 cells |
+| Steel Marble mod | Source emits heavy marbles worth 3x | 3 Foundry | 1,500 | value multiplier |
+| Furnace | Melts 5 marbles into a gold marble worth 10x | 3 Foundry | 2,000 | input count |
+| Crusher | Smashes marbles into 3 shards worth 0.5x each | 3 Foundry | 1,200 | shard count |
+| Fan | Blows marbles in a cone | 4 Observatory | 5,000 | force, range 4 cells |
+| Pneumatic Tube | Sucks a marble in and delivers it anywhere | 4 Observatory | 8,000 | travel time 0.5s |
+| Float Zone | Low gravity area | 4 Observatory | 6,000 | gravity x0.3 |
+| Portal Pair | Teleports, keeping velocity | 4 Observatory | 12,000 | one pair per tier |
+| Pressure Plate | Sends a signal when hit | 5 Power Plant | 20,000 | signal range |
+| Wire | Carries signals between parts | 5 Power Plant | 1,000 | length per cell |
+| Piston | Pushes when signaled | 5 Power Plant | 30,000 | force |
+| Tesla Coil | When signaled, pays every bin in range at once | 5 Power Plant | 50,000 | range, multiplier |
+
+### Payout rule
+
+Every payout = bin value × marble value × combo multiplier. A **combo** is a chain of payouts triggered by one marble's path, counted while each next payout lands within 2 seconds of the last. Multiplier = 1 + 0.25 per step, capped at 5x. Combos are the main reason to build clever chains instead of rows of bins.
+
+## Economy and progression
+
+**Three currencies, one direction: coins buy things, blueprints unlock things, patents make everything permanently better.** Growth runs roughly 20–25x per workshop, so numbers feel big without needing scientific notation until the post-game.
+
+### Currencies
+
+| Currency | Earned by | Spent on | Resets? |
+| --- | --- | --- | --- |
+| Coins | Machine payouts, production lines | Placing parts, part tiers, grid expansions, production slots | Per workshop (see Patents) |
+| Blueprints | Solving puzzle challenges (1–3 per challenge by star rating) | Unlocking a part type (each part needs 1 blueprint + coins) | Never |
+| Patents | Completing a workshop; 1 bonus patent per 3-star machine | Permanent perks: +10% payouts, faster Source, extra production slot, cheaper tiers | Never |
+
+### Formulas
+
+- **Part cost by copies placed:** `cost(n) = base × 1.15^n`, where n = copies of that part already placed in the current machine. Stops spam-placing the best part.
+- **Tier cost:** `tierCost(t) = base × 4^(t-1)`. Tiers apply to every copy of that part.
+- **Grid expansion:** each workshop starts at 16×12 cells; each +2 columns costs `gridBase × 2.5^k`. Space is the real puzzle constraint.
+- **Offline earnings:** `measuredCPM × minutesAway × 0.5`, minutes capped at 480.
+- **Refunds:** deleting a part refunds 100% in build mode. Experimenting must be free.
+
+### Workshop progression
+
+Each workshop has a delivery goal: send coins to the Grand Contraption to finish it. Delivering is optional per workshop beyond the goal, which makes excess grinding pointless.
+
+| Workshop | New idea | Delivery goal (coins) | Target play time |
+| --- | --- | --- | --- |
+| 1 Garage | Gravity, bounce, dominoes | 1,000 | 45 min |
+| 2 Clockworks | Timing and lifting | 25,000 | 1h 15m |
+| 3 Foundry | Transforming marbles | 500,000 | 1h 30m |
+| 4 Observatory | Air, low gravity, teleport | 10,000,000 | 1h 45m |
+| 5 Power Plant | Signals and logic | 250,000,000 | 2h |
+| Finale | Grand Contraption | uses all parts | 30–45 min |
+
+Total: about 8 hours main game.
+
+### Patents (prestige-lite)
+
+Finishing a workshop moves the player on with a fresh coin balance, a fresh grid, and every patent earned so far. Earlier workshops stay open for challenges and production lines. There is no repeated reset of the same content in the main game; that lives in the post-game.
+
+### Pacing guardrails
+
+- First coin within 5 seconds of starting; first purchase within 15 seconds.
+- A new part or tier is affordable at least every 3 minutes of active play in workshops 1–2, every 5 minutes after.
+- No point where the best action is "wait 10+ minutes". If playtests find one, add a challenge or lower a cost.
+- Automated balance check: a script simulates a scripted "reasonable player" build order per workshop and flags gaps over these limits.
+
+## World structure
+
+**Five workshops feed one Grand Contraption; finishing it is the ending.** Framing stays light: the player has joined an eccentric inventors' society that has spent a century building a machine nobody remembers the purpose of. Short handwritten notes from past members appear as parts unlock (1–2 lines each, written by a person, not generated).
+
+### Each workshop contains
+
+- **The Bench:** the free-build grid where the player earns coins toward the delivery goal.
+- **8 puzzle challenges:** fixed starting layout, a limited parts tray, and a target (e.g. "earn 500 coins in 30 seconds", "get one marble into every bin", "trigger a 10-step combo"). Stars for meeting the target, using fewer parts, and fitting in fewer cells.
+- **A new-idea showcase:** the first challenge in each workshop teaches its new part with no text tutorial, just a layout that only works one way.
+- **Production line slots:** 1 in Garage, +1 per workshop, more via patents.
+
+### The Grand Contraption (finale)
+
+A huge, pre-built machine spanning all five workshop themes with gaps the player fills. Each gap is a mini-challenge using that workshop's parts. When the last gap is filled, one marble runs the entire machine in a single unbroken 60–90 second chain, the camera following it. That run is the ending, the credits roll over it, and it should be the game's best trailer shot.
+
+### Post-game (optional)
+
+- **Overtime:** endless mode with real prestige layers, scientific-notation numbers and patent upgrades with no cap. For the long-haul incremental fans.
+- **Daily Machine:** one seeded challenge per day, same for everyone, with a global leaderboard and efficiency histogram.
+- **Sandbox:** all parts unlocked, unlimited coins, no scoring. Feeds machine sharing.
+
+## Scoring and sharing
+
+**Every challenge is scored on three axes, and players see where they rank on each.** This is the long-tail hook for puzzle fans and the main source of shareable bragging.
+
+### Metrics per challenge
+
+| Metric | Definition | Better is |
+| --- | --- | --- |
+| Output | Coins earned in the fixed test window (e.g. 30 s of simulation) | Higher |
+| Parts | Total part cost spent on the solution | Lower |
+| Footprint | Grid cells occupied by the bounding box of placed parts | Lower |
+
+After a solve, show three histograms of all players' results with the player's mark on each. Data comes from Steam leaderboards (one leaderboard per metric per challenge), so no custom server is needed at launch.
+
+### Verification
+
+Scores are only trustworthy because the simulation is deterministic. Each leaderboard upload attaches the solution (a compact machine encoding, see data schemas) as UGC/attachment data, so any client can replay it and confirm the score. A score that fails replay is ignored client-side.
+
+### Sharing
+
+- **Machine codes:** any machine exports to a short text string (base64 of the compressed machine JSON) that pastes into Discord or Reddit and imports in one click.
+- **GIF / clip export:** one button records the last 6 seconds of run mode to a GIF or MP4, sized for social posts. Auto-trigger an offer to save when a combo hits 10+.
+- **Steam Workshop (post-launch):** share Sandbox machines and player-made challenges.
+
+### Built-in clip moments
+
+- Combo escalation: rising pitch, screen shake at 10+, slow-motion on the payout that sets a personal best.
+- Duplicator cascades filling the screen with marbles.
+- The Grand Contraption run.
+
+## Tech stack and architecture
+
+**TypeScript on the web stack, with a deterministic physics engine, shipped to Steam through Electron.** One codebase gives both the free browser prototype and the Steam build, which matches the launch plan.
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Language / build | TypeScript, Vite | Fast iteration; Claude Code is strong here |
+| Physics | `@dimforge/rapier2d-deterministic-compat` | Rapier ships a slower build that guarantees cross-platform deterministic results ([rapier.js](https://github.com/gmh5225/rapier.js)); the `-compat` variant inlines the WASM for easier bundling ([Rapier docs](https://docsearch.algolia.com/mcp/docs/repo/dimforge/rapier.js)) |
+| Rendering | PixiJS (WebGL 2D) | Handles thousands of marbles and particles |
+| UI | React overlay on top of the canvas | Menus, part tray, tooltips |
+| Audio | Howler.js | Pitch-shifted combo sounds |
+| Desktop | Electron | Steam on Windows, macOS, Linux |
+| Steam | `steamworks-ffi-node` | No native compilation; covers achievements, leaderboards, cloud saves and overlay ([dev.to](https://dev.to/arty_prof/steamworks-ffi-node-a-steamworks-sdk-library-for-javascript-game-frameworks-15h1)). Its author moved off steamworks.js over maintenance and overlay issues |
+| Tests | Vitest (unit, replay), Playwright (smoke) | Determinism is tested, not assumed |
+
+&#91;embedded content: architecture · core plus thin layers\]
+
+UI sends commands into the core; the renderer only reads snapshots. Nothing in the core imports Pixi, React, Electron or Steam.
+
+### Determinism rules (non-negotiable)
+
+1. Simulation steps at a fixed 60 Hz, decoupled from the render frame rate. Render interpolates between the last two snapshots.
+2. Only the deterministic Rapier build is used, in browser and desktop alike.
+3. No `Math.sin`, `Math.cos` or other transcendental functions feeding initial physics state; Rapier's docs warn they differ across platforms ([Rapier docs](https://rapier.rs/docs/user_guides/javascript/determinism)). Parts rotate in 90° steps with exact precomputed values; any other angles come from a lookup table stored in data.
+4. All randomness comes from a seeded PRNG (e.g. mulberry32) owned by the simulation, seeded per run.
+5. Bodies are created in a stable order (sorted by grid position, then part id).
+6. Part behaviors (cooldowns, timers, signals) count in ticks, never in wall-clock milliseconds.
+7. CI runs golden replays: saved machines must produce byte-identical results across runs and OSes.
+
+### Swappable physics backend
+
+Rapier is the starting engine, but nothing outside one adapter folder may know that. Swapping engines later (a faster Rapier build, Box2D, or custom grid physics) means writing one new adapter and re-running the golden tests, not touching parts, economy or rendering.
+
+- **`PhysicsBackend` interface** in `core/src/sim/physics/PhysicsBackend.ts` is the only physics API the rest of the core uses. Part behaviors call it; they never call Rapier.
+- **Engine-neutral types:** bodies and colliders are referenced by opaque numeric handles; shapes, positions and velocities use the core's own `Vec2` and shape types, converted inside the adapter.
+- **Gameplay logic stays above the backend:** payouts, combos, cooldowns, signals and the Duplicator's spawning live in part behaviors, driven by contact events from the backend. Engine-specific features (Rapier's sensors, joints) are wrapped as generic capabilities (`sensor`, `hinge`, `motor`).
+- **Lint-enforced boundary:** only `core/src/sim/physics/rapier/` may import `@dimforge/*`.
+- **Backend contract tests:** a shared suite every backend must pass (falling body lands, bounce height within tolerance, sensors fire once per entry, hinge limits hold). A new engine is ready when it passes the suite and its own golden replays.
+- **Golden replays are per backend:** switching engines regenerates expected hashes once, after a human checks that the reference machines still behave the same way.
+
+### Performance budgets
+
+- 2,000 active marbles at 60 Hz on a mid-range laptop; beyond that, Bins and Furnaces cull aggressively.
+- Particles and coin popups are render-only and never touch the simulation.
+- Production lines don't simulate offline or in the background; they use measured coins per minute.
+
+## Project structure and data schemas
+
+**A monorepo where `core` has zero dependencies on rendering or platform code.** Lint rules enforce the boundary.
+
+### Folder layout
+
+```text
+rube/
+  CLAUDE.md                  # this spec, condensed: pillars, determinism rules, conventions
+  package.json               # npm workspaces
+  packages/
+    core/                    # pure TS, runs in Node and browser
+      src/
+        sim/                 # world setup, fixed-step loop
+          physics/           # PhysicsBackend interface + contract tests
+            rapier/          # the ONLY folder allowed to import Rapier
+        parts/               # one file per part behavior (ramp.ts, bin.ts, ...)
+        economy/             # costs, payouts, combos, patents, offline
+        persistence/         # save format, migrations, machine codec
+        rng.ts               # seeded PRNG
+        types.ts
+      test/
+        golden/              # saved machines + expected results
+    render/                  # PixiJS renderer, reads snapshots only
+    ui/                      # React overlay: tray, menus, HUD
+    app-web/                 # browser entry (itch.io demo)
+    app-desktop/             # Electron main + preload + Steam adapter
+  data/
+    parts/*.json             # one file per part, tuning values
+    workshops/*.json         # grid size, goals, unlocks
+    challenges/*.json        # puzzle layouts and targets
+  tools/
+    balance-sim/             # headless scripted-player pacing check
+    level-editor/            # dev-only in-game editor mode
+```
+
+### Core types
+
+```typescript
+// Grid units are integer cells. Rotation is 0 | 1 | 2 | 3 (x 90°).
+type PartId = string;            // "ramp", "bin", ...
+
+interface PartDef {
+  id: PartId;
+  name: string;
+  workshop: 1 | 2 | 3 | 4 | 5;
+  footprint: { w: number; h: number };
+  baseCost: number;
+  tiers: [TierStats, TierStats, TierStats];
+  blueprintRequired: boolean;
+}
+
+interface PlacedPart {
+  part: PartId;
+  x: number; y: number;          // grid cell of the footprint's top-left
+  rot: 0 | 1 | 2 | 3;
+  config?: Record<string, number | string>;   // e.g. splitter pattern, timer interval
+}
+
+interface Machine {
+  version: 1;
+  grid: { w: number; h: number };
+  parts: PlacedPart[];
+  wires?: { from: number; to: number }[];     // indexes into parts
+}
+
+interface RunResult {
+  ticks: number;
+  coins: number;
+  maxCombo: number;
+  payouts: number;
+  hash: string;                  // hash of final body states, for determinism tests
+}
+
+// The core's public API: everything else talks through this.
+interface Sim {
+  load(machine: Machine, seed: number): void;
+  step(): void;                  // exactly one 1/60 s tick
+  snapshot(): Snapshot;          // positions + events for the renderer
+  drainEvents(): SimEvent[];     // payouts, combos, triggers
+}
+```
+
+```typescript
+// core/src/sim/physics/PhysicsBackend.ts
+type BodyHandle = number;
+type ColliderHandle = number;
+
+interface Vec2 { x: number; y: number }
+
+type ShapeDef =
+  | { kind: "circle"; radius: number }
+  | { kind: "box"; halfW: number; halfH: number }
+  | { kind: "polygon"; points: Vec2[] };   // convex, precomputed in data
+
+interface BodyDef {
+  type: "static" | "dynamic" | "kinematic";
+  position: Vec2;
+  rotationQuarter: 0 | 1 | 2 | 3;          // no free angles at creation
+  shapes: { shape: ShapeDef; friction: number; restitution: number; sensor?: boolean }[];
+  userData: number;                        // index of the owning part or marble
+}
+
+interface ContactEvent { a: ColliderHandle; b: ColliderHandle; started: boolean }
+
+interface PhysicsBackend {
+  readonly name: string;                   // "rapier-deterministic"
+  init(gravity: Vec2): Promise<void>;
+  createBody(def: BodyDef): BodyHandle;
+  removeBody(h: BodyHandle): void;
+  setVelocity(h: BodyHandle, v: Vec2): void;
+  applyImpulse(h: BodyHandle, impulse: Vec2): void;
+  setKinematicTarget(h: BodyHandle, pos: Vec2, angle: number): void;
+  addHinge(a: BodyHandle, b: BodyHandle, anchor: Vec2, limits?: [number, number]): number;
+  step(dt: number): void;                  // always 1/60
+  drainContacts(): ContactEvent[];         // in deterministic order
+  readBodies(out: Float64Array): number;   // x, y, angle, vx, vy per body; for snapshots and hashing
+  dispose(): void;
+}
+```
+
+### Challenge file example
+
+```json
+{
+  "id": "garage-03",
+  "workshop": 1,
+  "title": "Every Bin Counts",
+  "grid": { "w": 12, "h": 10 },
+  "fixed": [
+    { "part": "source", "x": 1, "y": 0, "rot": 0 },
+    { "part": "bin", "x": 2, "y": 9, "rot": 0 },
+    { "part": "bin", "x": 9, "y": 9, "rot": 0 }
+  ],
+  "tray": { "ramp": 4, "splitter": 1, "bumper": 2 },
+  "target": { "type": "allBinsHit", "windowTicks": 1800 },
+  "stars": { "partsCostMax": 60, "footprintMax": 40 },
+  "rewards": { "blueprints": [1, 1, 1] }
+}
+```
+
+### Save format
+
+- One JSON document with a `saveVersion` number and a migrations list in `persistence/migrations.ts`.
+- Contents: currencies, unlocks, tiers, patents, workshop progress, challenge best scores, production lines (machine + measured coins per minute), settings, `lastSeenAt` timestamp.
+- Web: IndexedDB. Desktop: local file plus Steam Cloud.
+- Machine codes: `RUBE1:` + base64url(deflate(JSON)). Version prefix allows format changes.
+
+## Build plan for Claude Code
+
+**Nine milestones, core first, so the hardest risk (deterministic physics) is proven before any art or UI.** Milestone 4 produces the free browser demo (Garage only) for itch.io and r/incremental\_games feedback. Paste each prompt into Claude Code in order, from the repo root, after committing the previous milestone.
+
+**Before milestone 0:** save this document as `docs/SPEC.md` in an empty folder (export it as Markdown).
+
+### M0. Scaffold and CLAUDE.md
+
+```text
+Read docs/SPEC.md. Set up the monorepo exactly as in "Folder layout" using npm workspaces, TypeScript (strict), Vite, Vitest and ESLint. Add an ESLint rule that forbids packages/core from importing pixi.js, react, electron or any steamworks package, and a second rule that forbids any file outside packages/core/src/sim/physics/rapier/ from importing @dimforge packages. Write a CLAUDE.md at the root (under 150 lines) that condenses the design pillars, the determinism rules, the folder boundaries and the commands to build and test. Add a GitHub Actions workflow that runs lint and tests on Windows, macOS and Linux.
+```
+
+Done when: `npm test` passes on an empty test, CI is green on all three OSes, and an import of pixi.js inside core fails lint.
+
+### M1. Deterministic simulation core
+
+```text
+Implement the PhysicsBackend interface exactly as in docs/SPEC.md, then a RapierBackend adapter in packages/core/src/sim/physics/rapier/ using @dimforge/rapier2d-deterministic-compat, plus the shared backend contract test suite. Then implement the Sim interface in packages/core on top of PhysicsBackend only; Sim and part behaviors must never import Rapier. Fixed 60 Hz step, seeded PRNG (mulberry32), bodies created in stable sorted order, all timers in ticks. Implement three parts only: Marble Source, Ramp, Bin, reading their stats from data/parts/*.json. Bins pay out and remove marbles and emit payout events. Add a RunResult hash of all body positions and velocities. Write golden tests: 5 hand-made machines, run 1,800 ticks each, assert hashes and coin totals match committed expected values. No rendering.
+```
+
+Done when: golden tests pass identically on all three CI runners, and the same machine run twice in one process gives the same hash.
+
+### M2. Renderer and build mode
+
+```text
+Create packages/render (PixiJS) and packages/ui (React overlay) and wire them in packages/app-web. Renderer draws the grid, parts and marbles from Sim snapshots, interpolating between the last two ticks. Build mode: part tray, click to place, R to rotate, drag to move, right-click to delete, Ctrl+Z / Ctrl+Y undo and redo, ghost preview, invalid placement in red. Run mode: play, pause, 1x / 2x / 4x speed, step one tick. Load every sprite through assets/manifest.json (part id and tier to sprite layers, anchors, draw order) as described under Art direction; draw flat shapes in the spec's palette for any part with no sprite yet. Rotate gear, fan and pendulum layers in code. UI panels use the parchment and brass palette, never dark blue.
+```
+
+Done when: a player can build a working Source → Ramp → Bin machine in the browser in under 30 seconds and watch coins tick up.
+
+### Art track (in parallel with M1–M3)
+
+Not a Claude Code task: generate the Garage sprite set with the locked style prompt, clean it up, and drop it into `assets/garage/`. Then ask Claude Code to register the files in the manifest:
+
+```text
+Register every PNG in assets/garage/ in assets/manifest.json following the Art direction spec. Infer part id and tier from file names (e.g. bumper_t2_base.png, bumper_t2_ring.png), set anchors to the footprint's top-left, and list any part in data/parts/ that still has no sprite.
+```
+
+Done when: the Garage renders fully in the steampunk style with no placeholder shapes.
+
+### M3. Garage economy, combos and saving
+
+```text
+Implement the remaining Garage parts (Funnel, Bumper, Splitter, Domino Row, Seesaw), the payout rule with combos, part cost scaling, tiers, grid expansion, and refunds exactly as specified in docs/SPEC.md. Add the save system (IndexedDB on web, versioned, with migrations) and the machine-code import/export. Add floating coin popups and combo pitch escalation (Howler.js, placeholder sounds). Add the Garage delivery goal and a completion screen.
+```
+
+Done when: Garage is playable start to finish in 30–60 minutes, saves survive a reload, and a machine code round-trips to an identical RunResult hash.
+
+### M4. Challenges, scoring and the browser demo
+
+```text
+Build the challenge system from data/challenges/*.json: fixed parts, limited tray, target types (coinsInWindow, allBinsHit, comboAtLeast), star ratings, blueprint rewards. Add a dev-only level editor mode that saves challenge JSON. Write the 8 Garage challenges. Show local score histograms using placeholder data. Produce a production web build with a title screen, settings and a 'Wishlist on Steam' link placeholder.
+```
+
+Done when: the web build runs from a static folder and a new player can finish the Garage and all 8 challenges. This is the itch.io demo.
+
+### M5. Workshops 2–3 and balance tooling
+
+```text
+Add Clockworks and Foundry parts and their 16 challenges per docs/SPEC.md. Add patents and workshop transitions. Build tools/balance-sim: a headless script that plays each workshop with a scripted build order and reports time to each purchase; fail if any gap exceeds the pacing guardrails. Add production lines with offline earnings.
+```
+
+Done when: balance-sim passes for workshops 1–3 and offline earnings match the formula in tests.
+
+### M6. Desktop build and Steam
+
+```text
+Create packages/app-desktop with Electron, loading the same web build. Add a Steam adapter using steamworks-ffi-node behind a PlatformServices interface (achievements, leaderboards, cloud save, overlay); the web build uses a no-op implementation. Upload challenge scores to one leaderboard per metric with the machine code attached, and verify downloaded scores by replay. Package for Windows, macOS and Linux with electron-builder.
+```
+
+Done when: builds launch on all three OSes, achievements unlock with the Steam test app id, and a tampered score fails replay verification.
+
+### M7. Juice and sharing
+
+```text
+Add particle bursts, screen shake on 10+ combos, slow motion on personal-best payouts, and a 6-second clip recorder exporting GIF and MP4. Keep all effects render-only; add a test proving effects on/off gives the same RunResult hash.
+```
+
+Done when: a 10+ combo offers a clip save and the hash test passes.
+
+### M8. Workshops 4–5, finale and post-game
+
+```text
+Add Observatory and Power Plant parts (including signals and wires), their challenges, the Grand Contraption finale with a camera that follows one marble through the full run, credits, then Overtime, Daily Machine (date-seeded) and Sandbox modes.
+```
+
+Done when: a full playthrough takes 6–10 hours in playtests and the finale run never breaks across 100 seeded replays.
+
+### Working tips for Claude Code
+
+- One milestone per session; commit before starting the next.
+- Ask it to write the tests first for any core change, and to run the golden replays after every physics change.
+- Keep docs/SPEC.md as the source of truth: when a design decision changes, update the spec in the same commit.
+
+## Decisions and open questions
+
+| Topic | Decision | Date |
+| --- | --- | --- |
+| Art | AI-generated for the prototype; steampunk inventors with a Factorio-style industrial feel. Replace the most visible assets before Next Fest. | Dec 8, 2026 |
+| Theme | Eccentric inventors' society, kept | Dec 8, 2026 |
+| Physics | Start with Rapier's deterministic build behind a swappable PhysicsBackend; optimize or swap engines later | Dec 8, 2026 |
+| Price | $5.99, no microtransactions | Dec 8, 2026 |
+
+Still open, deferred until after the demo:
+
+- [ ] **Twitch integration:** chat drops marbles into a streamer's machine?
+- [ ] **Steam Deck:** controller building from day one, or post-launch?
+
+## Sources
+
+- [Rapier docs: JavaScript determinism](https://rapier.rs/docs/user_guides/javascript/determinism)
+- [rapier.js README: package variants](https://github.com/gmh5225/rapier.js)
+- [Rapier.js package overview](https://docsearch.algolia.com/mcp/docs/repo/dimforge/rapier.js)
+- [steamworks-ffi-node introduction (dev.to)](https://dev.to/arty_prof/steamworks-ffi-node-a-steamworks-sdk-library-for-javascript-game-frameworks-15h1)
+- Market research behind the concept: Incremental Games: What Players Want (Dev Brief), earlier doc

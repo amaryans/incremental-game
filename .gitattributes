@@ -1,0 +1,4 @@
+# Keep line endings identical on every OS so golden files and hashes match.
+* text=auto eol=lf
+*.png binary
+*.wasm binary
