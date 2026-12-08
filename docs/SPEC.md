@@ -119,6 +119,10 @@ The loop has no way to earn that bypasses building, so a better machine is alway
 | Piston | Pushes when signaled | 5 Power Plant | 30,000 | force |
 | Tesla Coil | When signaled, pays every bin in range at once | 5 Power Plant | 50,000 | range, multiplier |
 
+**Ramp orientation.** A ramp is `config.length` cells long (1–4) and drops most of one cell across its length. Unrotated it slopes down to the right; `config.flip = 1` mirrors it to slope down to the left, and `rot` turns it in quarter turns (rot 1 and 3 make steep chutes). Rotating a ramp 180° gives the same slope, which is why flip exists.
+
+**Marbles leave play** when they fall more than `despawnMarginCells` (data/sim.json) outside the grid; the Sim emits a `lost` event.
+
 ### Payout rule
 
 Every payout = bin value × marble value × combo multiplier. A **combo** is a chain of payouts triggered by one marble's path, counted while each next payout lands within 2 seconds of the last. Multiplier = 1 + 0.25 per step, capped at 5x. Combos are the main reason to build clever chains instead of rows of bins.
@@ -305,7 +309,9 @@ rube/
 ### Core types
 
 ```typescript
-// Grid units are integer cells. Rotation is 0 | 1 | 2 | 3 (x 90°).
+// Grid units are integer cells, +y points down. Rotation is 0 | 1 | 2 | 3
+// (x 90°, clockwise on screen). Physics uses 1 unit = 1 cell; gravity and
+// other world constants live in data/sim.json.
 type PartId = string;            // "ramp", "bin", ...
 
 interface PartDef {
@@ -314,7 +320,8 @@ interface PartDef {
   workshop: 1 | 2 | 3 | 4 | 5;
   footprint: { w: number; h: number };
   baseCost: number;
-  tiers: [TierStats, TierStats, TierStats];
+  tiers: [TierStats, TierStats, TierStats];  // per-tier tuning, e.g. { payout: 3 }
+  stats: Record<string, number>;             // tier-independent tuning (geometry, friction)
   blueprintRequired: boolean;
 }
 
@@ -322,7 +329,7 @@ interface PlacedPart {
   part: PartId;
   x: number; y: number;          // grid cell of the footprint's top-left
   rot: 0 | 1 | 2 | 3;
-  config?: Record<string, number | string>;   // e.g. splitter pattern, timer interval
+  config?: Record<string, number | string>;   // e.g. ramp length/flip, splitter pattern
 }
 
 interface Machine {
@@ -342,10 +349,14 @@ interface RunResult {
 
 // The core's public API: everything else talks through this.
 interface Sim {
-  load(machine: Machine, seed: number): void;
+  // Async because the physics engine loads its WASM on first use. Validates the
+  // machine (grid bounds, overlaps, one Source) and throws on bad input.
+  load(machine: Machine, seed: number, options?: { tiers?: Partial<Record<PartId, 1 | 2 | 3>> }): Promise<void>;
   step(): void;                  // exactly one 1/60 s tick
-  snapshot(): Snapshot;          // positions + events for the renderer
-  drainEvents(): SimEvent[];     // payouts, combos, triggers
+  snapshot(): Snapshot;          // tick, coins, marble positions for the renderer
+  drainEvents(): SimEvent[];     // spawn, payout, lost (combos and triggers later)
+  result(): RunResult;
+  dispose(): void;
 }
 ```
 
@@ -364,8 +375,8 @@ type ShapeDef =
 interface BodyDef {
   type: "static" | "dynamic" | "kinematic";
   position: Vec2;
-  rotationQuarter: 0 | 1 | 2 | 3;          // no free angles at creation
-  shapes: { shape: ShapeDef; friction: number; restitution: number; sensor?: boolean }[];
+  rotationQuarter: 0 | 1 | 2 | 3;          // no free angles; adapters rotate geometry exactly
+  shapes: { shape: ShapeDef; offset?: Vec2; friction: number; restitution: number; sensor?: boolean }[];
   userData: number;                        // index of the owning part or marble
 }
 
@@ -374,15 +385,16 @@ interface ContactEvent { a: ColliderHandle; b: ColliderHandle; started: boolean 
 interface PhysicsBackend {
   readonly name: string;                   // "rapier-deterministic"
   init(gravity: Vec2): Promise<void>;
-  createBody(def: BodyDef): BodyHandle;
+  createBody(def: BodyDef): BodyHandle;    // handles: 1, 2, 3, ... never reused
+  colliders(h: BodyHandle): readonly ColliderHandle[];  // same order as def.shapes
   removeBody(h: BodyHandle): void;
   setVelocity(h: BodyHandle, v: Vec2): void;
   applyImpulse(h: BodyHandle, impulse: Vec2): void;
   setKinematicTarget(h: BodyHandle, pos: Vec2, angle: number): void;
-  addHinge(a: BodyHandle, b: BodyHandle, anchor: Vec2, limits?: [number, number]): number;
+  addHinge(a: BodyHandle, b: BodyHandle, anchor: Vec2, limits?: [number, number]): number; // before first step
   step(dt: number): void;                  // always 1/60
-  drainContacts(): ContactEvent[];         // in deterministic order
-  readBodies(out: Float64Array): number;   // x, y, angle, vx, vy per body; for snapshots and hashing
+  drainContacts(): ContactEvent[];         // a < b, stably sorted by (a, b); removed bodies dropped
+  readBodies(out: Float64Array): number;   // x, y, angle, vx, vy per body in handle order; returns body count
   dispose(): void;
 }
 ```
