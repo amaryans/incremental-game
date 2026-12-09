@@ -26,7 +26,7 @@ async function start(): Promise<void> {
 
   const store = openIdbStore();
   const save = await loadSave(store);
-  const game = new GameController({ save, makeBackend: () => new RapierBackend(), audio: createHowlerAudio(save.settings.volume) });
+  const game = new GameController({ save, makeBackend: () => new RapierBackend(), audio: createHowlerAudio(save.settings.volume), screen: "title" });
   const saver = throttledSaver(() => store.save(writeSave({ ...game.toSave(), lastSeenAt: Date.now() })));
   game.store.subscribe(() => saver.request());
   // Write right away when the tab hides or closes, so a reload never loses progress.
@@ -35,7 +35,12 @@ async function start(): Promise<void> {
   const renderer = await MachineRenderer.create(stage, { manifestUrl: new URL("manifest.json", document.baseURI).href });
   renderer.setInsets(INSETS);
   game.attach(renderer);
-  mountOverlay(ui, game);
+  mountOverlay(ui, game, {
+    onReset: () => {
+      game.resetProgress();
+      void saver.flush();
+    },
+  });
   // The overlay root covers the screen but lets pointer events through to the canvas.
   ui.style.pointerEvents = "none";
   document.querySelector("#boot")?.remove();

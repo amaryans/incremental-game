@@ -1,0 +1,16 @@
+{
+  "id": "garage-03",
+  "workshop": 1,
+  "title": "Every Bin Counts",
+  "note": "A fair machine feeds every mouth at the table. — Lady H. Fairweather",
+  "grid": { "w": 12, "h": 10 },
+  "fixed": [
+    {"part": "source", "x": 5, "y": 0, "rot": 0},
+    {"part": "bin", "x": 2, "y": 9, "rot": 0},
+    {"part": "bin", "x": 8, "y": 9, "rot": 0}
+  ],
+  "tray": { "splitter": 1, "ramp": 2 },
+  "target": { "type": "allBinsHit", "windowTicks": 1800 },
+  "stars": { "partsCostMax": 40, "footprintMax": 1 },
+  "rewards": { "blueprints": [1, 1, 1] }
+}

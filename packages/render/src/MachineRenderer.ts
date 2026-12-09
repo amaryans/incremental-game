@@ -79,6 +79,7 @@ export class MachineRenderer {
 
   private ghost: Ghost | null = null;
   private highlight = -1;
+  private fixedCount = 0;
   private hidden = -1;
   private showGuides = true;
   private readonly popups: Popup[] = [];
@@ -168,6 +169,12 @@ export class MachineRenderer {
 
   setHighlight(index: number): void {
     this.highlight = index;
+    this.drawOverlay();
+  }
+
+  /** Marks the first `count` parts as fixed (a challenge's layout): bolted plates at their corners. */
+  setFixed(count: number): void {
+    this.fixedCount = count;
     this.drawOverlay();
   }
 
@@ -523,9 +530,26 @@ export class MachineRenderer {
 
   private drawOverlay(): void {
     const g = this.overlay.clear();
+    const c = this.layout.cell;
+    const r = Math.max(2, c * 0.07);
+    for (let i = 0; i < this.fixedCount; i++) {
+      const fp = this.machine.parts[i];
+      if (!fp) continue;
+      const b = partBounds(fp);
+      g.rect(b.x * c + 1, b.y * c + 1, b.w * c - 2, b.h * c - 2).stroke({ width: 1, color: PALETTE.brass, alpha: 0.5 });
+      for (const [x, y] of [
+        [b.x, b.y],
+        [b.x + b.w, b.y],
+        [b.x, b.y + b.h],
+        [b.x + b.w, b.y + b.h],
+      ] as const) {
+        const dx = x === b.x ? 1 : -1;
+        const dy = y === b.y ? 1 : -1;
+        g.circle(x * c + dx * r * 1.8, y * c + dy * r * 1.8, r).fill(PALETTE.brass).stroke({ width: 1, color: PALETTE.soot });
+      }
+    }
     const p = this.machine.parts[this.highlight];
     if (!p) return;
-    const c = this.layout.cell;
     const b = partBounds(p);
     g.rect(b.x * c - 2, b.y * c - 2, b.w * c + 4, b.h * c + 4).stroke({ width: 2, color: PALETTE.verdigris });
   }

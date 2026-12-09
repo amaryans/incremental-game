@@ -7,16 +7,13 @@ import { PART_DEFS } from "../parts/catalog.js";
 import { validateMachine } from "../sim/sim.js";
 import { WORKSHOPS, newWorkshopState, workshopDef } from "../economy/workshop.js";
 import type { Tiers, WorkshopState } from "../economy/workshop.js";
-import type { Machine, PartId, Tier } from "../types.js";
+import type { Machine, PartId, PlacedPart, Tier } from "../types.js";
+import { CHALLENGES } from "../challenge/catalog.js";
+import type { ChallengeBest } from "../challenge/progress.js";
 import { SAVE_VERSION, migrate } from "./migrations.js";
 import type { Migration } from "./migrations.js";
 
-export interface ChallengeBest {
-  output: number;
-  parts: number;
-  footprint: number;
-  stars: number;
-}
+export type { ChallengeBest };
 
 export interface ProductionLine {
   workshop: string;
@@ -28,6 +25,10 @@ export interface Settings {
   sound: boolean;
   /** 0..1 */
   volume: number;
+  /** Speed a run starts at. */
+  defaultSpeed: 1 | 2 | 4;
+  /** Show the keyboard help in the part tray. */
+  showHelp: boolean;
 }
 
 export interface SaveData {
@@ -61,7 +62,7 @@ export function newSave(): SaveData {
     workshops: { garage: newWorkshopState(workshopDef("garage")) },
     challenges: {},
     productionLines: [],
-    settings: { sound: true, volume: 0.6 },
+    settings: { sound: true, volume: 0.6, defaultSpeed: 1, showHelp: true },
     lastSeenAt: 0,
   };
 }
@@ -96,6 +97,34 @@ function workshopState(id: string, v: unknown): WorkshopState {
   };
 }
 
+function partsOr(v: unknown): PlacedPart[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const ok = v.every((p) => isObj(p) && typeof p["part"] === "string" && PART_DEFS.has(p["part"]) && typeof p["x"] === "number" && typeof p["y"] === "number" && [0, 1, 2, 3].includes(p["rot"] as number));
+  return ok ? (v as PlacedPart[]) : undefined;
+}
+
+/** Keeps known challenges' records with sane numbers; drops the rest. */
+function challengeRecords(v: unknown): Record<string, ChallengeBest> {
+  const out: Record<string, ChallengeBest> = {};
+  if (!isObj(v)) return out;
+  for (const c of CHALLENGES) {
+    const r = v[c.id];
+    if (!isObj(r)) continue;
+    const best: ChallengeBest = {
+      stars: Math.min(3, Math.floor(num(r["stars"], 0))),
+      output: num(r["output"], 0),
+      parts: num(r["parts"], 0),
+      footprint: num(r["footprint"], 0),
+    };
+    const solution = partsOr(r["solution"]);
+    const draft = partsOr(r["draft"]);
+    if (solution) best.solution = solution;
+    if (draft) best.draft = draft;
+    out[c.id] = best;
+  }
+  return out;
+}
+
 /** Reads any save this build understands. Throws only for saves from a newer build. */
 export function readSave(raw: unknown, migrations?: readonly Migration[], current?: number): SaveData {
   if (raw === null || raw === undefined) return newSave();
@@ -120,9 +149,14 @@ export function readSave(raw: unknown, migrations?: readonly Migration[], curren
     patents: strings(s["patents"]),
     current: typeof s["current"] === "string" && WORKSHOPS.has(s["current"]) ? s["current"] : fresh.current,
     workshops,
-    challenges: isObj(s["challenges"]) ? (s["challenges"] as Record<string, ChallengeBest>) : {},
+    challenges: challengeRecords(s["challenges"]),
     productionLines: Array.isArray(s["productionLines"]) ? (s["productionLines"] as ProductionLine[]) : [],
-    settings: { sound: settings["sound"] !== false, volume: Math.min(1, num(settings["volume"], fresh.settings.volume)) },
+    settings: {
+      sound: settings["sound"] !== false,
+      volume: Math.min(1, num(settings["volume"], fresh.settings.volume)),
+      defaultSpeed: settings["defaultSpeed"] === 2 || settings["defaultSpeed"] === 4 ? settings["defaultSpeed"] : 1,
+      showHelp: settings["showHelp"] !== false,
+    },
     lastSeenAt: num(s["lastSeenAt"], 0),
   };
 }

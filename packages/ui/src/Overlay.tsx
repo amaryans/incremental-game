@@ -1,69 +1,15 @@
-// React overlay: HUD, part tray, run controls, machine codes and the
-// completion screen. Sends commands to the GameController; reads its store.
-// The canvas underneath belongs to the renderer.
+// React overlay: title screen, HUD, part tray, run controls, machine codes,
+// challenges and the completion screen. Sends commands to the GameController;
+// reads its store. The canvas underneath belongs to the renderer.
 import { useEffect, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import type { ReactNode } from "react";
 import { partDef } from "@rube/core";
 import type { PartId } from "@rube/core";
 import { SPEEDS } from "./controller/GameController.js";
 import type { GameController } from "./controller/GameController.js";
 import { useStore } from "./store.js";
-
-const ICONS: Record<string, ReactElement> = {
-  source: (
-    <svg className="rube-icon" viewBox="0 0 34 34">
-      <path d="M4 5 H30 L20 22 H14 Z" fill="#B08D57" stroke="#2B2622" strokeWidth="2" strokeLinejoin="round" />
-      <rect x="13" y="21" width="8" height="8" fill="#B87333" stroke="#2B2622" strokeWidth="2" />
-      <circle cx="17" cy="11" r="3.5" fill="#C9CCD1" stroke="#2B2622" strokeWidth="1.5" />
-    </svg>
-  ),
-  ramp: (
-    <svg className="rube-icon" viewBox="0 0 34 34">
-      <path d="M2 9 L32 22 L32 27 L2 14 Z" fill="#B08D57" stroke="#2B2622" strokeWidth="2" strokeLinejoin="round" />
-      <circle cx="9" cy="6" r="3.5" fill="#C9CCD1" stroke="#2B2622" strokeWidth="1.5" />
-    </svg>
-  ),
-  bin: (
-    <svg className="rube-icon" viewBox="0 0 34 34">
-      <path d="M4 6 H8 V26 H26 V6 H30 V30 H4 Z" fill="#B87333" stroke="#2B2622" strokeWidth="2" strokeLinejoin="round" />
-      <circle cx="17" cy="20" r="4.5" fill="#F2C14E" stroke="#2B2622" strokeWidth="1.5" />
-    </svg>
-  ),
-  funnel: (
-    <svg className="rube-icon" viewBox="0 0 34 34">
-      <path d="M2 6 L6 6 L16 20 L16 30 L13 30 L13 21 Z" fill="#B08D57" stroke="#2B2622" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M32 6 L28 6 L18 20 L18 30 L21 30 L21 21 Z" fill="#B08D57" stroke="#2B2622" strokeWidth="2" strokeLinejoin="round" />
-    </svg>
-  ),
-  bumper: (
-    <svg className="rube-icon" viewBox="0 0 34 34">
-      <circle cx="17" cy="17" r="11" fill="#B87333" stroke="#2B2622" strokeWidth="2" />
-      <circle cx="17" cy="17" r="5" fill="#F2C14E" stroke="#2B2622" strokeWidth="1.5" />
-    </svg>
-  ),
-  splitter: (
-    <svg className="rube-icon" viewBox="0 0 34 34">
-      <rect x="5" y="24" width="24" height="4" fill="#B08D57" stroke="#2B2622" strokeWidth="2" />
-      <path d="M17 6 V18 M17 18 L8 14 M17 18 L26 14" stroke="#4F8A7B" strokeWidth="3" fill="none" strokeLinecap="round" />
-    </svg>
-  ),
-  domino: (
-    <svg className="rube-icon" viewBox="0 0 34 34">
-      <rect x="2" y="27" width="30" height="4" fill="#B08D57" stroke="#2B2622" strokeWidth="1.5" />
-      <path d="M5 27 L11 13 L13 14 L7 27 Z" fill="#E8DCC2" stroke="#2B2622" strokeWidth="1.5" />
-      <rect x="16" y="11" width="3" height="16" fill="#E8DCC2" stroke="#2B2622" strokeWidth="1.5" />
-      <rect x="25" y="11" width="3" height="16" fill="#E8DCC2" stroke="#2B2622" strokeWidth="1.5" />
-    </svg>
-  ),
-  seesaw: (
-    <svg className="rube-icon" viewBox="0 0 34 34">
-      <path d="M17 19 L23 30 L11 30 Z" fill="#B87333" stroke="#2B2622" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M2 23 L32 13 L32 16 L2 26 Z" fill="#B08D57" stroke="#2B2622" strokeWidth="1.5" strokeLinejoin="round" />
-      <circle cx="28" cy="9" r="3.5" fill="#C9CCD1" stroke="#2B2622" strokeWidth="1.5" />
-    </svg>
-  ),
-};
-
+import { ICONS } from "./icons.js";
+import { ChallengeHud, ChallengeList, ResultDialog, SettingsDialog, TitleScreen } from "./screens.js";
 
 const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 /** Whole coins in hand (combo payouts can leave fractions, which still count toward the next coin). */
@@ -73,12 +19,15 @@ function Coin() {
   return <span className="rube-coin" />;
 }
 
-function Hud({ game }: { game: GameController }) {
+function Hud({ game, openSettings }: { game: GameController; openSettings: () => void }) {
   const s = useStore(game.store, (s) => s);
   const seconds = (s.tick / 60).toFixed(1);
   const pct = Math.min(100, (s.delivered / s.goal) * 100);
   return (
     <div className="rube-panel rube-hud">
+      <button className="rube-btn small" data-testid="menu" onClick={() => game.showTitle()} title="Title screen">
+        ☰
+      </button>
       <span className="rube-title">RUBE</span>
       <span className="rube-coins" title="Coins">
         <Coin />
@@ -110,8 +59,14 @@ function Hud({ game }: { game: GameController }) {
           {s.completed ? "Delivered" : "Deliver"}
         </button>
       </span>
+      <button className="rube-btn small" data-testid="challenges" onClick={() => game.showChallenges()} title="Puzzle challenges">
+        Challenges · {s.blueprints} bp
+      </button>
       <button className="rube-btn small" onClick={() => game.toggleSound()} title="Sound on or off" data-testid="sound">
         {s.sound ? "♪ on" : "♪ off"}
+      </button>
+      <button className="rube-btn small" onClick={openSettings} title="Settings" data-testid="settings-btn">
+        ⚙
       </button>
       <span className={`rube-mode ${s.mode}`}>{s.mode === "build" ? "Build mode" : s.paused ? "Paused" : "Running"}</span>
     </div>
@@ -161,33 +116,41 @@ function Tray({ game }: { game: GameController }) {
   const costs = useStore(game.store, (s) => s.costs);
   const tiers = useStore(game.store, (s) => s.tiers);
   const tierPrices = useStore(game.store, (s) => s.tierPrices);
+  const tray = useStore(game.store, (s) => s.tray);
+  const left = useStore(game.store, (s) => s.trayLeft);
+  const screen = useStore(game.store, (s) => s.screen);
+  const showHelp = useStore(game.store, (s) => s.settings.showHelp);
   const building = mode === "build";
+  const bench = screen === "bench";
   return (
     <div className="rube-panel rube-tray">
       <h2>Parts</h2>
-      {game.tray.map((id: PartId, i) => {
+      {tray.map((id: PartId, i) => {
         const active = tool?.part === id;
         const cost = costs[id] ?? 0;
         const tier = tiers[id] ?? 1;
         const tierPrice = tierPrices[id] ?? null;
-        const disabled = !building || (id === "source" && hasSource);
+        const count = left ? (left[id] ?? 0) : null;
+        const disabled = !building || (id === "source" && hasSource) || count === 0;
+        const price = count !== null ? `${count} left` : cost === 0 ? "free" : `${cost} coins`;
         return (
           <div key={id}>
             <div className="rube-row">
               <button
-                className={`rube-item${active ? " active" : ""}${cost > coins ? " poor" : ""}`}
+                className={`rube-item${active ? " active" : ""}${bench && cost > coins ? " poor" : ""}`}
                 disabled={disabled}
                 data-testid={`tray-${id}`}
-                title={id === "source" && hasSource ? "One Marble Source per machine" : `Place a ${partDef(id).name} (${cost} coins)`}
+                title={id === "source" && hasSource ? "One Marble Source per machine" : `Place a ${partDef(id).name} (${price})`}
                 onClick={() => game.selectTool(active ? null : id)}
               >
                 {ICONS[id]}
                 <span className="label">
                   <span className="name">{partDef(id).name}</span>
-                  <span className="cost">{cost === 0 ? "free" : `${cost} coins`}</span>
+                  <span className="cost">{price}</span>
                 </span>
                 <span className="key">{i + 1}</span>
               </button>
+              {bench && (
               <button
                 className="rube-tier"
                 disabled={!building || tierPrice === null}
@@ -198,6 +161,7 @@ function Tray({ game }: { game: GameController }) {
                 <span className="pips">{"●".repeat(tier) + "○".repeat(3 - tier)}</span>
                 <span className="price">{tierPrice === null ? "max" : `↑${tierPrice}`}</span>
               </button>
+              )}
             </div>
             {active && <TrayOptions game={game} />}
           </div>
@@ -214,13 +178,16 @@ function Tray({ game }: { game: GameController }) {
           redo
         </button>
       </div>
-      <div className="rube-help">
+      {screen === "challenge" && (
+        <p className="rube-help-note">Challenges run at tier 1 and parts are free; only the tray limits you. Bolted parts are fixed.</p>
+      )}
+      {showHelp && <div className="rube-help">
         Click places · drag moves · right-click deletes (full refund)
         <br />
         <kbd>R</kbd> rotate · <kbd>F</kbd> flip · <kbd>P</kbd> pattern · <kbd>[</kbd> <kbd>]</kbd> length
         <br />
         <kbd>Ctrl+Z</kbd> undo · <kbd>Ctrl+Y</kbd> redo · <kbd>Space</kbd> run · <kbd>.</kbd> step
-      </div>
+      </div>}
     </div>
   );
 }
@@ -228,6 +195,11 @@ function Tray({ game }: { game: GameController }) {
 function hint(s: ReturnType<GameController["store"]["get"]>): { text: string; bad: boolean } {
   if (s.problem) return { text: s.problem, bad: true };
   if (s.notice) return { text: s.notice, bad: false };
+  if (s.screen === "challenge" && s.challenge) {
+    if (s.mode === "run") return { text: s.loading ? "Loading…" : s.challenge.met ? "Target met! The run finishes the window for your Output score." : "Esc returns to build mode.", bad: false };
+    return { text: s.challenge.note ?? s.challenge.goal, bad: false };
+  }
+  if (s.screen === "design") return { text: s.mode === "run" ? "Sandbox run: nothing is scored." : "Level editor: place the fixed layout, then playtest.", bad: false };
   if (s.mode === "run") return { text: s.loading ? "Loading the workshop…" : "Esc returns to build mode. Coins land as you earn them.", bad: false };
   if (!s.hasSource) return { text: "Start with a Marble Source near the top.", bad: false };
   if (s.partCount < 3) return { text: "Catch the falling marbles with a Ramp, and end them in a Bin.", bad: false };
@@ -287,6 +259,7 @@ function RunBar({ game, openCodes }: { game: GameController; openCodes: () => vo
   const s = useStore(game.store, (s) => s);
   const run = s.mode === "run";
   const h = hint(s);
+  const challenge = s.screen === "challenge";
   return (
     <div className="rube-panel rube-bar">
       <button className="rube-btn big" data-testid="run" onClick={() => void game.toggleRun()} disabled={!run && !s.hasSource} title="Space">
@@ -306,6 +279,17 @@ function RunBar({ game, openCodes }: { game: GameController; openCodes: () => vo
         </button>
       ))}
       <span className="rube-sep" />
+      {challenge ? (
+        <>
+          <button className="rube-btn" disabled={!run || s.loading || s.result !== null} onClick={() => game.skipToResult()} data-testid="skip" title="Play the rest of the window instantly">
+            Skip to result
+          </button>
+          <button className="rube-btn" disabled={run || s.partCount <= s.fixedCount} onClick={() => game.clearChallenge()} title="Take back every part you placed (undoable)">
+            Clear
+          </button>
+        </>
+      ) : s.screen === "bench" ? (
+        <>
       <button
         className="rube-btn"
         disabled={run || s.expandPrice === null}
@@ -318,6 +302,8 @@ function RunBar({ game, openCodes }: { game: GameController; openCodes: () => vo
       <button className="rube-btn" disabled={run} onClick={openCodes} data-testid="codes" title="Export or import a machine code">
         Code
       </button>
+        </>
+      ) : null}
       <span className={`rube-msg${h.bad ? " bad" : ""}`} data-testid="hint">
         {h.text}
       </span>
@@ -360,15 +346,36 @@ function Completion({ game }: { game: GameController }) {
   );
 }
 
-export function Overlay({ game }: { game: GameController }) {
+export interface OverlayOptions {
+  /** Extra UI for the design screen (the dev level editor's panel). */
+  designPanel?: ReactNode;
+  /** Wipes the stored save; the settings dialog offers it when given. */
+  onReset?: () => void;
+}
+
+export function Overlay({ game, options = {} }: { game: GameController; options?: OverlayOptions }) {
   const [codes, setCodes] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const screen = useStore(game.store, (s) => s.screen);
+  const openSettings = () => setSettings(true);
   return (
     <div className="rube-overlay">
-      <Hud game={game} />
-      <Tray game={game} />
-      <RunBar game={game} openCodes={() => setCodes(true)} />
-      {codes && <CodeDialog game={game} onClose={() => setCodes(false)} />}
+      {screen === "challenge" ? <ChallengeHud game={game} openSettings={openSettings} /> : screen === "design" ? null : <Hud game={game} openSettings={openSettings} />}
+      {screen !== "title" && <Tray game={game} />}
+      {screen !== "title" && <RunBar game={game} openCodes={() => setCodes(true)} />}
+      {screen === "design" && options.designPanel}
+      {screen === "title" && <TitleScreen game={game} openSettings={openSettings} />}
+      {screen === "challenges" && <ChallengeList game={game} />}
+      {screen === "challenge" && <ResultDialog game={game} />}
+      {codes && screen === "bench" && <CodeDialog game={game} onClose={() => setCodes(false)} />}
       <Completion game={game} />
+      {settings && (
+        <SettingsDialog
+          game={game}
+          onClose={() => setSettings(false)}
+          {...(options.onReset ? { onReset: () => { setSettings(false); options.onReset?.(); } } : {})}
+        />
+      )}
     </div>
   );
 }

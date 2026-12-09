@@ -1,0 +1,36 @@
+{
+  "description": "Reference solutions: each earns all three stars. Written with the level editor; the challenge tests replay them.",
+  "solutions": {
+    "garage-01": [
+      {"part": "ramp", "x": 1, "y": 2, "rot": 0, "config": {"length": 2, "flip": 0}},
+      {"part": "ramp", "x": 3, "y": 3, "rot": 0, "config": {"length": 4, "flip": 0}}
+    ],
+    "garage-02": [
+      {"part": "funnel", "x": 4, "y": 3, "rot": 0}
+    ],
+    "garage-03": [
+      {"part": "splitter", "x": 5, "y": 2, "rot": 0, "config": {"pattern": 0, "flip": 0}}
+    ],
+    "garage-04": [
+      {"part": "bumper", "x": 4, "y": 2, "rot": 0},
+      {"part": "bumper", "x": 6, "y": 5, "rot": 0}
+    ],
+    "garage-05": [
+      {"part": "domino", "x": 2, "y": 7, "rot": 0, "config": {"flip": 0}}
+    ],
+    "garage-06": [
+      {"part": "seesaw", "x": 3, "y": 6, "rot": 0, "config": {"flip": 0}}
+    ],
+    "garage-07": [
+      {"part": "bumper", "x": 5, "y": 4, "rot": 0},
+      {"part": "bumper", "x": 3, "y": 6, "rot": 0},
+      {"part": "bumper", "x": 7, "y": 6, "rot": 0},
+      {"part": "funnel", "x": 4, "y": 8, "rot": 0}
+    ],
+    "garage-08": [
+      {"part": "bumper", "x": 1, "y": 6, "rot": 0},
+      {"part": "domino", "x": 1, "y": 7, "rot": 0, "config": {"flip": 0}},
+      {"part": "domino", "x": 6, "y": 7, "rot": 0, "config": {"flip": 0}}
+    ]
+  }
+}

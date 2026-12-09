@@ -2,12 +2,21 @@
   "name": "@rube/level-editor",
   "version": "0.0.0",
   "private": true,
-  "description": "Dev-only in-game editor mode.",
+  "description": "Dev-only level editor: a sandbox mode that saves challenge JSON (served at /editor.html under npm run dev).",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./vite-plugin": "./src/vite-plugin.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@rube/core": "0.0.0",
+    "@rube/ui": "0.0.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3"
   }
 }

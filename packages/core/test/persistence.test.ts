@@ -85,7 +85,7 @@ describe("save format", () => {
     });
     expect(s.tiers).toEqual({ ramp: 2 });
     expect(s.workshops["garage"]).toMatchObject({ coins: 30, delivered: 50, machine: { parts: [] } });
-    expect(s.settings).toEqual({ sound: true, volume: 1 });
+    expect(s.settings).toEqual({ sound: true, volume: 1, defaultSpeed: 1, showHelp: true });
   });
 
   it("runs migrations in order and refuses saves from newer builds", () => {

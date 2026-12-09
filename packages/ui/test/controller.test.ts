@@ -342,3 +342,189 @@ describe("GameController: Garage economy", () => {
     expect(b.game.state).toMatchObject({ coins: a.game.state.coins, delivered: a.game.state.delivered, tiers: { source: 2 }, grid: { w: 18, h: 12 } });
   });
 });
+
+describe("GameController: challenges", () => {
+  const solution03: PlacedPart[] = [{ part: "splitter", x: 5, y: 2, rot: 0, config: { pattern: 0, flip: 0 } }];
+
+  it("opens a challenge with its fixed parts and limited tray, at tier 1", () => {
+    const save = saveWith(10_000);
+    save.tiers = { bin: 3 };
+    const { game, view } = setup(save);
+    game.showChallenges();
+    expect(game.state.screen).toBe("challenges");
+    expect(game.challenges).toHaveLength(8);
+    game.startChallenge("garage-03");
+    expect(game.state.screen).toBe("challenge");
+    expect(game.state.challenge).toMatchObject({ id: "garage-03", title: "Every Bin Counts", number: 3, count: 8, goal: "Get a marble into every Bin within 30 seconds." });
+    expect(game.tray).toEqual(["splitter", "ramp"]);
+    expect(game.state.trayLeft).toEqual({ splitter: 1, ramp: 2 });
+    expect(game.state.fixedCount).toBe(3);
+    expect(game.machine.grid).toEqual({ w: 12, h: 10 });
+    expect(view.tiers).toEqual({});
+    expect(game.state.costs["splitter"]).toBe(0);
+    expect(game.state.expandPrice).toBeNull();
+  });
+
+  it("keeps fixed parts fixed and the tray limited", () => {
+    const { game } = setup();
+    game.startChallenge("garage-03");
+    click(game, 5, 0, 2); // right-click the Source
+    expect(game.machine.parts).toHaveLength(3);
+    expect(game.state.problem).toBe("That part is fixed in this challenge");
+    game.press(at(2, 9), 0); // try to drag a fixed Bin
+    game.hoverAt(at(4, 9));
+    game.release(at(4, 9));
+    expect(game.machine.parts[1]).toMatchObject({ x: 2, y: 9 });
+    game.key("1"); // Splitter
+    click(game, 5, 2);
+    expect(game.state.trayLeft).toEqual({ splitter: 0, ramp: 2 });
+    game.hoverAt(at(7, 4));
+    expect(game.state.problem).toBe("The tray only has 1 Splitter");
+    game.key("3"); // not in this tray
+    expect(game.state.tool?.part).toBe("splitter");
+    expect(game.importCode("RUBE1:x")).toBe("Machine codes are for the Bench");
+  });
+
+  it("runs for the window, scores the run, pays blueprints and keeps the Bench's coins apart", async () => {
+    const { game } = setup(saveWith(500));
+    game.startChallenge("garage-03");
+    game.key("1");
+    click(game, 5, 2);
+    await game.toggleRun();
+    expect(game.state.challenge?.value).toBe(0);
+    for (let i = 0; i < 400 && !game.state.result; i++) game.frame(0.1);
+    const r = game.state.result;
+    expect(r).toMatchObject({ challenge: "garage-03", met: true, stars: 3, parts: 40, footprint: 1, blueprints: 3, binsHit: 2, binsTotal: 2 });
+    expect(game.state.tick).toBe(1800);
+    expect(game.state.challenge?.met).toBe(true);
+    expect(game.state.blueprints).toBe(3);
+    expect(game.state.coins).toBe(500);
+    game.frame(1); // nothing runs past the window
+    expect(game.state.tick).toBe(1800);
+    const save = game.toSave();
+    expect(save.currencies.blueprints).toBe(3);
+    expect(save.challenges["garage-03"]).toMatchObject({ stars: 3, parts: 40, footprint: 1, solution: solution03 });
+    expect(save.workshops["garage"]?.coins).toBe(500);
+    game.closeResult();
+    expect(game.state.mode).toBe("build");
+    expect(game.state.result).toBeNull();
+  });
+
+  it("skips to the same result instantly, and pays nothing for stars already earned", async () => {
+    const { game } = setup();
+    game.startChallenge("garage-03");
+    game.key("1");
+    click(game, 5, 2);
+    await game.toggleRun();
+    game.frame(0.5);
+    game.skipToResult();
+    const first = game.state.result;
+    expect(first).toMatchObject({ met: true, stars: 3, blueprints: 3 });
+    game.closeResult();
+    await game.toggleRun();
+    game.skipToResult();
+    expect(game.state.result).toMatchObject({ ...first, blueprints: 0, improved: { stars: false, output: false, parts: false, footprint: false } });
+    expect(game.state.blueprints).toBe(3);
+  });
+
+  it("scores a run that misses as no stars", async () => {
+    const { game } = setup();
+    game.startChallenge("garage-03");
+    await game.toggleRun();
+    game.skipToResult();
+    expect(game.state.result).toMatchObject({ met: false, stars: 0, blueprints: 0 });
+    expect(game.state.records["garage-03"]).toMatchObject({ stars: 0, draft: [] });
+  });
+
+  it("reopens a challenge as the player left it, and moves on to the next", () => {
+    const { game } = setup();
+    game.startChallenge("garage-03");
+    game.key("2"); // Ramp
+    click(game, 1, 4);
+    game.showChallenges();
+    game.openBench();
+    expect(game.state.screen).toBe("bench");
+    expect(game.machine.grid).toEqual({ w: 16, h: 12 });
+    const save = game.toSave();
+    expect(save.challenges["garage-03"]?.draft).toHaveLength(1);
+    const again = setup(readSave(JSON.parse(JSON.stringify(save))));
+    again.game.startChallenge("garage-03");
+    expect(again.game.machine.parts).toHaveLength(4);
+    again.game.clearChallenge();
+    expect(again.game.machine.parts).toHaveLength(3);
+    again.game.nextChallenge();
+    expect(again.game.state.challenge?.id).toBe("garage-04");
+  });
+
+  it("starts runs at the speed chosen in settings, and keeps settings in the save", async () => {
+    const { game } = setup();
+    game.setSettings({ defaultSpeed: 4, volume: 0.3, showHelp: false });
+    game.key("1");
+    click(game, 1, 0);
+    await game.toggleRun();
+    expect(game.state.speed).toBe(4);
+    expect(game.toSave().settings).toEqual({ sound: true, volume: 0.3, defaultSpeed: 4, showHelp: false });
+  });
+
+  it("ignores build keys on the title screen", () => {
+    const save = saveWith(100);
+    const game = new GameController({ save, makeBackend: () => new RapierBackend(), screen: "title" });
+    expect(game.state.screen).toBe("title");
+    expect(game.key("1")).toBe(false);
+    expect(game.state.tool).toBeNull();
+    game.openBench();
+    expect(game.key("1")).toBe(true);
+  });
+
+  it("starts over from a fresh save but keeps settings", () => {
+    const { game } = setup();
+    game.setSettings({ volume: 0.2 });
+    game.key("1");
+    click(game, 1, 0);
+    const fresh = game.resetProgress();
+    expect(fresh.workshops["garage"]?.machine.parts).toEqual([]);
+    expect(fresh.settings.volume).toBe(0.2);
+    expect(game.machine.parts).toEqual([]);
+    expect(game.state.screen).toBe("title");
+  });
+});
+
+describe("GameController: the level editor's sandbox", () => {
+  it("places any Garage part for free, resizes the grid, and playtests without recording", async () => {
+    const game = new GameController({ makeBackend: () => new RapierBackend(), screen: "design" });
+    game.attach(new FakeView());
+    expect(game.state.screen).toBe("design");
+    expect(game.machine.grid).toEqual({ w: 12, h: 10 });
+    expect(game.setDesignGrid(14, 9)).toBeNull();
+    expect(game.machine.grid).toEqual({ w: 14, h: 9 });
+    game.key("1");
+    click(game, 5, 0);
+    for (const [x, y] of [[2, 8], [8, 8], [11, 8]]) {
+      game.key("3");
+      click(game, x ?? 0, y ?? 0);
+    }
+    expect(game.machine.parts).toHaveLength(4);
+    expect(game.state.costs["bin"]).toBe(0);
+    expect(game.setDesignGrid(10, 9)).toBe("A part would fall outside the grid");
+    const def = {
+      id: "test",
+      workshop: 1 as const,
+      title: "Test",
+      grid: game.machine.grid,
+      fixed: game.machine.parts,
+      tray: { splitter: 1 },
+      target: { type: "coinsInWindow" as const, coins: 1, windowTicks: 600 },
+      stars: { partsCostMax: 40, footprintMax: 1 },
+      rewards: { blueprints: [1, 1, 1] as [number, number, number] },
+    };
+    game.playtest(def);
+    expect(game.state.challenge?.playtest).toBe(true);
+    await game.toggleRun();
+    game.skipToResult();
+    expect(game.state.result).toMatchObject({ met: false, blueprints: 0 });
+    expect(game.toSave().challenges).toEqual({});
+    game.backToDesign();
+    expect(game.state.screen).toBe("design");
+    expect(game.machine.parts).toHaveLength(4);
+  });
+});

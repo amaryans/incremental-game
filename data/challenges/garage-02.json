@@ -1,0 +1,16 @@
+{
+  "id": "garage-02",
+  "workshop": 1,
+  "title": "Gather Round",
+  "note": "Two streams, one bucket. Do keep up. — M. Okonkwo",
+  "grid": { "w": 12, "h": 10 },
+  "fixed": [
+    {"part": "source", "x": 5, "y": 0, "rot": 0},
+    {"part": "splitter", "x": 5, "y": 2, "rot": 0, "config": {"pattern": 0, "flip": 0}},
+    {"part": "bin", "x": 5, "y": 9, "rot": 0}
+  ],
+  "tray": { "funnel": 1, "ramp": 2 },
+  "target": { "type": "coinsInWindow", "coins": 25, "windowTicks": 1800 },
+  "stars": { "partsCostMax": 15, "footprintMax": 6 },
+  "rewards": { "blueprints": [1, 1, 1] }
+}

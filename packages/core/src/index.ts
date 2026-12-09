@@ -7,8 +7,7 @@ export { FixedStepper } from "./sim/loop.js";
 export { PART_DEFS, partDef, SIM_CONFIG } from "./parts/catalog.js";
 export type { ComboConfig, SimConfig } from "./parts/catalog.js";
 
-/** The seed every run of a machine uses, so the game, the viewer and golden replays agree. */
-export const RUN_SEED = 1;
+export { RUN_SEED } from "./sim/seed.js";
 export { partShapes, partGeometry, canRotate, canFlip, defaultConfig } from "./parts/describe.js";
 export type { PartGeometry, MovingBody } from "./parts/describe.js";
 export { SPLITTER_PATTERNS } from "./parts/splitter.js";
@@ -41,3 +40,22 @@ export type { CellRect, EditGuard } from "./edit/editor.js";
 export type * from "./sim/physics/PhysicsBackend.js";
 export { BODY_STRIDE } from "./sim/physics/PhysicsBackend.js";
 export { RapierBackend } from "./sim/physics/rapier/RapierBackend.js";
+export {
+  parseChallengeDef,
+  describeTarget,
+  challengeMachine,
+  playerParts,
+  trayLeft,
+  challengeEditProblem,
+  solutionCost,
+  starsFor,
+  blueprintsFor,
+  ChallengeTracker,
+  runChallenge,
+} from "./challenge/challenge.js";
+export type { ChallengeDef, ChallengeTarget, ChallengeMetrics, ChallengeResult, Stars } from "./challenge/challenge.js";
+export { CHALLENGES, challengeDef, workshopChallenges } from "./challenge/catalog.js";
+export { METRICS, higherIsBetter, placeholderScores, PLACEHOLDER_SCORES, histogram, beatsShare } from "./challenge/scores.js";
+export type { Metric, ScoreSource, Histogram } from "./challenge/scores.js";
+export { emptyBest, recordRun } from "./challenge/progress.js";
+export type { RecordedRun } from "./challenge/progress.js";

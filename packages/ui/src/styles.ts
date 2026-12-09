@@ -62,6 +62,55 @@ export const OVERLAY_CSS = `
 .rube-complete h2 { font-size: 26px; }
 .rube-complete ul { list-style: none; padding: 0; margin: 4px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; font-size: 15px; }
 .rube-note { font-style: italic; opacity: 0.8; }
+.rube-stars { color: #B08D57; letter-spacing: 1px; font-size: 16px; white-space: nowrap; }
+.rube-stars .on { color: #F2C14E; text-shadow: 0 0 1px #2B2622, 0 0 1px #2B2622; }
+.rube-stars .off { opacity: 0.45; }
+.rube-stars.big { font-size: 40px; letter-spacing: 6px; }
+.rube-title-screen { background: radial-gradient(ellipse at center, rgba(43,38,34,0.55), rgba(43,38,34,0.9)); }
+.rube-title-card { width: min(560px, 92vw); align-items: center; text-align: center; padding: 26px 30px; gap: 12px; }
+.rube-title-card h1 { margin: 0; font-size: 72px; letter-spacing: 0.2em; color: #B87333; text-shadow: 2px 2px 0 #2B2622, 4px 4px 0 #B08D57; }
+.rube-tagline { font-size: 16px !important; font-style: italic; }
+.rube-menu { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 340px; margin: 6px 0; }
+.rube-menu .rube-btn { text-align: center; }
+.rube-steam { text-decoration: none; display: block; background: linear-gradient(#5F9C8C, #4F8A7B); color: #E8DCC2; }
+.rube-steam:hover { background: linear-gradient(#6FAE9D, #4F8A7B) !important; }
+.rube-dim { opacity: 0.7; font-weight: normal; font-size: 14px; }
+.rube-setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 14px; padding: 4px 0; border-bottom: 1px solid rgba(176,141,87,0.4); }
+.rube-setting input[type=range] { width: 180px; accent-color: #B87333; }
+.rube-setting input[type=checkbox] { width: 18px; height: 18px; accent-color: #4F8A7B; }
+.rube-danger { background: linear-gradient(#D25A4C, #C0392B) !important; color: #E8DCC2 !important; }
+.rube-challenges { width: min(760px, 94vw); max-height: 90vh; overflow-y: auto; }
+.rube-row-between { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.rube-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 8px; margin: 6px 0; }
+.rube-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: rgba(176,141,87,0.16); border: 2px solid #B08D57; border-radius: 6px; }
+.rube-card:hover { background: rgba(176,141,87,0.32); }
+.rube-card.solved { border-color: #4F8A7B; }
+.rube-card-num { font-size: 26px; font-weight: bold; color: #B87333; width: 26px; text-align: center; }
+.rube-card-body { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rube-card-title { font-weight: bold; font-size: 15px; }
+.rube-card-goal { font-size: 12px; opacity: 0.85; }
+.rube-card-tray { display: flex; gap: 2px; }
+.rube-card-tray .rube-icon { width: 22px; height: 22px; }
+.rube-goal-text { font-style: italic; }
+.rube-goal-fill.met { background: #4F8A7B; }
+.rube-result { width: min(640px, 94vw); align-items: center; text-align: center; }
+.rube-result.met { border-color: #F2C14E; }
+.rube-result-lines { list-style: none; padding: 0; margin: 2px 0; font-size: 14px; text-align: left; display: flex; flex-direction: column; gap: 3px; }
+.rube-result-lines .ok { color: #4F8A7B; font-weight: bold; }
+.rube-result-lines .no { color: #C0392B; font-weight: bold; }
+.rube-reward { font-size: 18px !important; font-weight: bold; color: #B87333; }
+.rube-histograms { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.rube-histogram { margin: 0; width: 180px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.rube-histogram svg { width: 100%; height: auto; background: rgba(43,38,34,0.08); border-radius: 4px; }
+.rube-histogram .bar { fill: #B08D57; }
+.rube-histogram .mark { fill: #F2C14E; stroke: #2B2622; stroke-width: 1; }
+.rube-histogram .axis { stroke: #2B2622; stroke-width: 1; }
+.rube-histogram .you-line { stroke: #C0392B; stroke-width: 1.5; stroke-dasharray: 3 2; }
+.rube-histogram .you { font-size: 8px; fill: #2B2622; font-weight: bold; }
+.rube-histogram .rube-stat { font-size: 11px; }
+.rube-center { justify-content: center; }
+.rube-help-note { font-size: 12px; margin: 4px 0; font-style: italic; opacity: 0.85; }
 `;
 
 export function injectStyles(doc: Document = document): void {
