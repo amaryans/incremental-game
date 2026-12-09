@@ -142,6 +142,7 @@ try {
   // Challenge 1 by hand: two ramps from the tray with the mouse, run, skip to the result.
   await page.getByTestId("open-challenges").click();
   await page.getByTestId("challenge-list").waitFor();
+  if (!(await page.getByTestId("challenge-garage-01").textContent())?.includes("Parts ≤ 11")) fail("the challenge card does not show its star thresholds");
   await page.getByTestId("challenge-garage-01").click();
   await page.getByTestId("challenge-hud").waitFor();
   await page.getByTestId("tray-ramp").click();
@@ -150,6 +151,8 @@ try {
   await page.getByRole("button", { name: "4", exact: true }).click(); // length 4
   await click(3, 3);
   await page.keyboard.press("Escape");
+  const goals = await page.getByTestId("star-goals").textContent();
+  if (!goals?.includes("now 11") || !goals.includes("now 12")) fail(`the Stars panel should show Parts 11 and Footprint 12 for the reference ramps: ${goals}`);
   await page.screenshot({ path: `${out}challenge.png` });
   await page.getByTestId("run").click();
   await page.waitForFunction(() => window.rube.game.state.tick > 120, null, { timeout: 15_000 });

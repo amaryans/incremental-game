@@ -9,7 +9,7 @@ import { SPEEDS } from "./controller/GameController.js";
 import type { GameController } from "./controller/GameController.js";
 import { useStore } from "./store.js";
 import { ICONS } from "./icons.js";
-import { ChallengeHud, ChallengeList, ResultDialog, SettingsDialog, TitleScreen } from "./screens.js";
+import { ChallengeHud, ChallengeList, ResultDialog, SettingsDialog, StarGoals, TitleScreen } from "./screens.js";
 
 const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 /** Whole coins in hand (combo payouts can leave fractions, which still count toward the next coin). */
@@ -178,6 +178,7 @@ function Tray({ game }: { game: GameController }) {
           redo
         </button>
       </div>
+      {screen === "challenge" && <StarGoals game={game} />}
       {screen === "challenge" && (
         <p className="rube-help-note">Challenges run at tier 1 and parts are free; only the tray limits you. Bolted parts are fixed.</p>
       )}

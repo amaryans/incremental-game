@@ -93,6 +93,19 @@ describe("reference solutions", () => {
     expect(r.stars).toBe(0);
   });
 
+  // Downhill's stars are each reachable, and the tiers sit where a new player meets them:
+  // a three-ramp staircase solves it, two ramps are cheap enough, and two long ramps
+  // flush with each other (the marble flies the rest) are small enough.
+  it.each([
+    [1, [p("ramp", 1, 2, { length: 2, flip: 0 }), p("ramp", 3, 4, { length: 2, flip: 0 }), p("ramp", 5, 5, { length: 2, flip: 0 })]],
+    [2, [p("ramp", 1, 2, { length: 2, flip: 0 }), p("ramp", 3, 4, { length: 4, flip: 0 })]],
+    [3, [p("ramp", 1, 3, { length: 3, flip: 0 }), p("ramp", 4, 4, { length: 3, flip: 0 })]],
+  ] as const)("garage-01: a %i-star solution earns exactly that", async (stars, sol) => {
+    const r = await runChallenge(challengeDef("garage-01"), sol, backend);
+    expect(r.met).toBe(true);
+    expect(r.stars).toBe(stars);
+  });
+
   it("gives the same result every run", async () => {
     const def = challengeDef("garage-08");
     const a = await runChallenge(def, solutions["garage-08"] ?? [], backend);

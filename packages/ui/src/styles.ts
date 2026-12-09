@@ -110,6 +110,16 @@ export const OVERLAY_CSS = `
 .rube-histogram .you { font-size: 8px; fill: #2B2622; font-weight: bold; }
 .rube-histogram .rube-stat { font-size: 11px; }
 .rube-center { justify-content: center; }
+.rube-star-goals { margin-top: 6px; }
+.rube-star-goals ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.rube-star-goals li { display: flex; align-items: baseline; gap: 6px; }
+.rube-star-mark { color: #B08D57; }
+.rube-star-goals li.ok .rube-star-mark { color: #4F8A7B; }
+.rube-star-goals li.over .rube-star-mark { color: #C0392B; }
+.rube-star-goals li.over .rube-star-now { color: #C0392B; font-weight: bold; }
+.rube-star-text { flex: 1; }
+.rube-star-now { font-size: 12px; opacity: 0.85; white-space: nowrap; }
+.rube-card-stars { display: block; font-size: 11px; opacity: 0.8; }
 .rube-help-note { font-size: 12px; margin: 4px 0; font-style: italic; opacity: 0.85; }
 `;
 
