@@ -161,6 +161,9 @@ export function ChallengeList({ game }: { game: GameController }) {
                 <span className="rube-card-body">
                   <span className="rube-card-title">{c.title}</span>
                   <span className="rube-card-goal">{describeTarget(c.target)}</span>
+                  <span className="rube-card-stars">
+                    ★ Parts ≤ {fmt2.format(c.stars.partsCostMax)} · ★ Footprint ≤ {c.stars.footprintMax} cells
+                  </span>
                   <span className="rube-card-tray">
                     {Object.keys(c.tray).map((id) => (
                       <span key={id} title={partDef(id).name}>
@@ -183,6 +186,42 @@ export function ChallengeList({ game }: { game: GameController }) {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The three stars and where the current build stands on each, shown in the tray while building a challenge. */
+export function StarGoals({ game }: { game: GameController }) {
+  const g = useStore(game.store, (s) => s.starGoals);
+  const c = useStore(game.store, (s) => s.challenge);
+  if (!g || !c) return null;
+  const row = (ok: boolean | null, testid: string, text: string, now: string, title: string) => (
+    <li className={ok === null ? "" : ok ? "ok" : "over"} data-testid={testid} title={title}>
+      <span className="rube-star-mark">★</span>
+      <span className="rube-star-text">{text}</span>
+      {now && <span className="rube-star-now">{now}</span>}
+    </li>
+  );
+  return (
+    <div className="rube-star-goals" data-testid="star-goals">
+      <h2>Stars</h2>
+      <ul>
+        {row(null, "star-goal-target", c.goal, "", "Meet the target in the run. The other two stars only count on a run that meets it.")}
+        {row(
+          g.parts <= g.partsMax,
+          "star-goal-parts",
+          `Parts ≤ ${fmt2.format(g.partsMax)} coins`,
+          `now ${fmt2.format(Math.round(g.parts * 100) / 100)}`,
+          "What your placed parts would cost on the Bench: each copy of a part costs 15% more than the last. Fixed parts are free.",
+        )}
+        {row(
+          g.footprint <= g.footprintMax,
+          "star-goal-footprint",
+          `Footprint ≤ ${g.footprintMax} cells`,
+          `now ${g.footprint}`,
+          "Cells in the smallest box around every part you placed (fixed parts don't count).",
+        )}
+      </ul>
     </div>
   );
 }

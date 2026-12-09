@@ -385,6 +385,21 @@ describe("GameController: challenges", () => {
     expect(game.importCode("RUBE1:x")).toBe("Machine codes are for the Bench");
   });
 
+  it("shows the star thresholds and where the build stands while building", () => {
+    const { game } = setup();
+    game.startChallenge("garage-01");
+    expect(game.state.starGoals).toEqual({ parts: 0, partsMax: 11, footprint: 0, footprintMax: 12 });
+    game.key("1"); // Ramp, default length 2
+    click(game, 1, 2);
+    click(game, 3, 4);
+    expect(game.state.starGoals).toMatchObject({ parts: 11, footprint: 12 });
+    click(game, 5, 5);
+    expect(game.state.starGoals).toMatchObject({ parts: 18, footprint: 24 });
+    game.showChallenges();
+    game.openBench();
+    expect(game.state.starGoals).toBeNull();
+  });
+
   it("runs for the window, scores the run, pays blueprints and keeps the Bench's coins apart", async () => {
     const { game } = setup(saveWith(500));
     game.startChallenge("garage-03");

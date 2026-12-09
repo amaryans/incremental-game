@@ -39,6 +39,7 @@ import {
   partDef,
   playerParts,
   recordRun,
+  solutionCost,
   spendable,
   trayLeft,
   workshopChallenges,
@@ -120,6 +121,14 @@ export interface ChallengeView {
   playtest: boolean;
 }
 
+/** Live star metrics while building a challenge, so the thresholds are never a surprise. */
+export interface StarGoals {
+  parts: number;
+  partsMax: number;
+  footprint: number;
+  footprintMax: number;
+}
+
 /** A finished challenge run, for the results screen. */
 export interface ResultView extends ChallengeResult {
   challenge: string;
@@ -176,6 +185,8 @@ export interface GameState {
   tray: PartId[];
   /** Copies left of each tray part in a challenge; null elsewhere (no limit). */
   trayLeft: Record<PartId, number> | null;
+  /** In a challenge: the placed parts' live Parts and Footprint against the two star thresholds; null elsewhere. */
+  starGoals: StarGoals | null;
   /** How many leading parts can't be edited (a challenge's fixed layout). */
   fixedCount: number;
   challenge: ChallengeView | null;
@@ -193,6 +204,11 @@ export interface GameOptions {
   seed?: number;
   /** Where to start (default the Bench; the web app starts on the title). */
   screen?: "title" | "bench" | "design";
+}
+
+function starGoals(def: ChallengeDef, player: readonly PlacedPart[]): StarGoals {
+  const cost = solutionCost(player);
+  return { parts: cost.parts, partsMax: def.stars.partsCostMax, footprint: cost.footprint, footprintMax: def.stars.footprintMax };
 }
 
 type Context = { kind: "bench" } | { kind: "challenge"; def: ChallengeDef; playtest: boolean; tracker: ChallengeTracker | null } | { kind: "design" };
@@ -295,6 +311,7 @@ export class GameController {
       settings: { ...this.save.settings },
       tray: [...this.workshop.tray],
       trayLeft: null,
+      starGoals: null,
       fixedCount: 0,
       challenge: null,
       result: null,
@@ -377,6 +394,7 @@ export class GameController {
     const ctx = this.ctx;
     this.store.set({
       trayLeft: ctx.kind === "challenge" ? trayLeft(ctx.def, playerParts(ctx.def, this.machine)) : null,
+      starGoals: ctx.kind === "challenge" ? starGoals(ctx.def, playerParts(ctx.def, this.machine)) : null,
       coins: this.ws.coins,
       costs,
       tiers: this.tiers,
