@@ -3,6 +3,8 @@
   "name": "The Garage",
   "workshop": 1,
   "grid": { "w": 16, "h": 12 },
-  "deliveryGoal": 1000,
-  "tray": ["source", "ramp", "bin"]
+  "startCoins": 30,
+  "deliveryGoal": 10000,
+  "gridExpansion": { "columns": 2, "baseCost": 300, "max": 4 },
+  "tray": ["source", "ramp", "bin", "funnel", "bumper", "splitter", "domino", "seesaw"]
 }

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rube machine viewer (dev)</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2622; color: #2b2622; font-family: Georgia, "Times New Roman", serif; }
+      #stage { position: fixed; inset: 132px 0 0 0; }
+      #panel { position: fixed; top: 8px; left: 8px; right: 8px; height: 112px; box-sizing: border-box; display: grid; grid-template-columns: minmax(240px, 1fr) auto; gap: 6px 16px;
+        padding: 8px 12px; background: #e8dcc2; border: 3px solid #b08d57; border-radius: 8px; box-shadow: 0 0 0 2px #b87333; }
+      #panel h1 { margin: 0; font-size: 15px; color: #b87333; letter-spacing: 0.08em; text-transform: uppercase; }
+      textarea { width: 100%; height: 44px; box-sizing: border-box; font: 12px "Courier New", monospace; background: #f4ecd8; border: 2px solid #b08d57; border-radius: 4px; resize: none; }
+      .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+      button, select { font: inherit; font-size: 13px; color: #2b2622; background: linear-gradient(#c9a86e, #b08d57); border: 2px solid #2b2622; border-radius: 5px; padding: 2px 8px; cursor: pointer; }
+      button.on { background: #4f8a7b; color: #e8dcc2; }
+      code { font-size: 13px; background: rgba(43, 38, 34, 0.1); padding: 1px 4px; border-radius: 3px; }
+      .ok { color: #4f8a7b; font-weight: bold; }
+      .bad { color: #c0392b; font-weight: bold; }
+    </style>
+  </head>
+  <body>
+    <div id="panel">
+      <div>
+        <h1>Machine viewer · dev only</h1>
+        <textarea id="code" placeholder="Paste a machine code (RUBE1:…) and press Load"></textarea>
+        <div class="row">
+          <button id="load">Load code</button>
+          <select id="fixture"><option value="">Golden replay fixtures…</option></select>
+          <span id="error" class="bad"></span>
+        </div>
+      </div>
+      <div>
+        <div class="row">
+          <button id="play">▶ Play</button>
+          <button id="step" title="Step one tick">Step</button>
+          <button data-speed="1" class="on">1x</button>
+          <button data-speed="2">2x</button>
+          <button data-speed="4">4x</button>
+          <button id="to1800" title="Run straight to tick 1,800 (the golden replay length)">Run to 1,800</button>
+          <button id="reset">Reset</button>
+        </div>
+        <div class="row">tick <code id="tick">0</code> coins <code id="coins">0</code> combo <code id="combo">0</code></div>
+        <div class="row">hash <code id="hash">-</code> <span id="expected"></span></div>
+      </div>
+    </div>
+    <div id="stage"></div>
+    <script type="module" src="/src/viewer.ts"></script>
+  </body>
+</html>

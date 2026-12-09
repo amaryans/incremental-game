@@ -1,0 +1,25 @@
+{
+  "id": "seesaw",
+  "name": "Seesaw",
+  "workshop": 1,
+  "footprint": { "w": 3, "h": 2 },
+  "baseCost": 80,
+  "tierCostBase": 150,
+  "blueprintRequired": false,
+  "stats": {
+    "pivotY": 1.25,
+    "plankHalfLength": 1.4,
+    "plankThickness": 0.12,
+    "lipHeight": 0.22,
+    "sensorHeight": 0.5,
+    "tiltRadians": 0.3,
+    "tipTicks": 8,
+    "launchOutward": 0.3,
+    "friction": 0.4
+  },
+  "tiers": [
+    { "launchSpeed": 9 },
+    { "launchSpeed": 11 },
+    { "launchSpeed": 13 }
+  ]
+}

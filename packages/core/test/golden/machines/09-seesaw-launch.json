@@ -1,0 +1,16 @@
+{
+  "description": "Marbles land on alternate ends of a seesaw; each landing tips it and launches the marble waiting on the other end up and out into a bin.",
+  "machine": {
+    "version": 1,
+    "grid": { "w": 16, "h": 12 },
+    "parts": [
+      { "part": "source", "x": 4, "y": 0, "rot": 0 },
+      { "part": "splitter", "x": 4, "y": 2, "rot": 0, "config": { "pattern": 0, "flip": 0 } },
+      { "part": "seesaw", "x": 3, "y": 5, "rot": 0, "config": { "flip": 0 } },
+      { "part": "bin", "x": 0, "y": 11, "rot": 0 },
+      { "part": "bin", "x": 1, "y": 11, "rot": 0 },
+      { "part": "bin", "x": 6, "y": 11, "rot": 0 },
+      { "part": "bin", "x": 7, "y": 11, "rot": 0 }
+    ]
+  }
+}

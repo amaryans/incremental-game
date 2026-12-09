@@ -80,6 +80,7 @@ The loop has no way to earn that bypasses building, so a better machine is alway
 - **Build mode (paused).** Grid-snapped placement, rotate, drag, delete, undo/redo. The simulation does not run while editing. A ghost preview shows each part's path or arc.
 - **Run mode.** The machine drops marbles from its Source at a fixed rate. Marbles hit parts, trigger chain reactions, and end in Bins that pay out. Speed controls: 1x, 2x, 4x, plus a pause and step-one-tick button for debugging.
 - **Controls (M2).** Tray buttons or keys 1–3 pick a part; click places it (the tool stays selected, except the Source, which is one per machine). R rotates, F mirrors a ramp, [ and ] change ramp length, drag moves a placed part, right-click deletes, Delete removes the selected part, Esc drops the tool. Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes. Space starts a run from build mode and pauses or resumes in run mode; . steps one tick; 1–3 pick 1x/2x/4x while running; Esc returns to build. The ghost is verdigris when valid and signal red with the reason shown when not. Build mode draws the Source's drop line; arcs for launchers come with those parts.
+- **Controls (M3).** The Garage tray has all eight parts on keys 1–8, each showing the price of the next copy and a tier button (pips plus the next tier's price). F mirrors ramps, splitters, domino rows and seesaws; P cycles a splitter's pattern; R does nothing on parts that only work upright (Bumper, Splitter, Domino Row, Seesaw) and says so. The ghost also turns red with "Needs N coins" when the player can't pay. The bottom bar adds **+2 cols** (grid expansion, with its price) and **Code** (export the machine code, or paste one to import). The HUD shows coins, the run's best combo, and the Grand Contraption delivery bar with a **Deliver** button. Payouts land in the coin balance as they happen, not when the run stops.
 - **Payout feedback.** Each payout pops as floating coin numbers at the bin. Combos (one marble triggering 3+ payouts) get escalating sound pitch and particle bursts.
 
 ### Idle layer
@@ -123,11 +124,23 @@ The loop has no way to earn that bypasses building, so a better machine is alway
 
 **Ramp orientation.** A ramp is `config.length` cells long (1–4) and drops most of one cell across its length. Unrotated it slopes down to the right; `config.flip = 1` mirrors it to slope down to the left, and `rot` turns it in quarter turns (rot 1 and 3 make steep chutes). Rotating a ramp 180° gives the same slope, which is why flip exists.
 
+**Garage part behaviors (M3).** Each is scripted by its behavior over plain colliders, so it does the same thing every run:
+
+- **Funnel** (3×2): two walls slant from a 3-cell mouth to a one-marble neck; tiers lower wall friction.
+- **Bumper** (1×1): a post that kicks a touching marble away from its centre at its arrival speed × 1.2, clamped to `minKick`–`maxKick`, and pays its tier payout (1/2/5) at most once per `cooldownTicks` (30, 0.5 s). Kicks always lean at least `minSideways` off vertical (alternating sides for a dead-centre hit), so nothing balances on top. Upright only.
+- **Splitter** (1×1): a shelf with a sensor; each marble that drops in is thrown left or right at `kickSpeed` (tier 3/4/5 cells/s) following its pattern, `config.pattern` 0 = L/R or 1 = L/L/R, mirrored by `config.flip`. Upright only.
+- **Domino Row** (5×1): five dominoes on a floor. A marble hitting the first domino (or a trigger) knocks them over one every `delayTicks`; each landing pays the tier payout (1/2/4) on the hitting marble's combo chain, and the last one **triggers** the part in the next cell along (another Domino Row starts falling; a Seesaw tips). The row stands back up `resetTicks` (3 s) after it fell, but only once no marble is on it, so rising dominoes never fling marbles. `config.flip` makes it fall left. Upright only.
+- **Seesaw** (3×2): a plank on a fulcrum resting tilted (`tiltRadians` from data) with a lip at each end, so marbles wait at the low end. A marble landing on the raised end tips it over `tipTicks`, launching what waits on the other end up and outward at `launchSpeed` (tier 9/11/13); a trigger tips it too. `config.flip` starts it tilted right. Upright only.
+
+Moving pieces (dominoes, the plank) are kinematic bodies posed by their behavior with angles that are fractions of an exact quarter turn or values from data; `Snapshot.bodies` reports their poses so the renderer can draw them.
+
 **Marbles leave play** when they fall more than `despawnMarginCells` (data/sim.json) outside the grid; the Sim emits a `lost` event.
 
 ### Payout rule
 
 Every payout = bin value × marble value × combo multiplier. A **combo** is a chain of payouts triggered by one marble's path, counted while each next payout lands within 2 seconds of the last. Multiplier = 1 + 0.25 per step, capped at 5x. Combos are the main reason to build clever chains instead of rows of bins.
+
+As built (M3): the window and multiplier live in `data/sim.json` (`combo`). Bins pay and remove the marble; Bumpers and Domino Rows pay without removing it, so a marble that hits two bumpers and a bin scores ×1, ×1.25, ×1.5. A Domino Row's payouts land after the marble has moved on, so they go to the marble's chain, not to the marble itself. Payouts are not rounded (combo steps make quarter coins, which are exact in floating point); the HUD shows whole coins and only whole coins can be spent or delivered.
 
 ## Economy and progression
 
@@ -146,6 +159,7 @@ Every payout = bin value × marble value × combo multiplier. A **combo** is a c
 - **Part cost by copies placed:** `cost(n) = base × 1.15^n`, where n = copies of that part already placed in the current machine. Stops spam-placing the best part.
 - **Tier cost:** `tierCost(t) = base × 4^(t-1)`. Tiers apply to every copy of that part.
 - **Grid expansion:** each workshop starts at 16×12 cells; each +2 columns costs `gridBase × 2.5^k`. Space is the real puzzle constraint.
+- **As built (M3):** growth rates live in `data/economy.json`; every price rounds to whole coins and powers are repeated multiplication (no `Math.pow` in core). A part's tier base is `tierCostBase` when its data file has one, otherwise `baseCost`; the free Source needs one. The machine's parts are always paid for: an edit (place, delete, import, undo, redo) charges or refunds the change in the machine's total part cost, so deleting any copy refunds what the last copy cost, and undoing a delete charges again (refused with a reason if the player has since spent the coins). Grid expansions add columns on the right, are not undoable, and stop at `gridExpansion.max` per workshop (Garage: `gridBase` 300, 4 expansions, up to 24×12). A workshop opens with `startCoins` (Garage: 30, enough for a Ramp and a Bin under the free Source).
 - **Offline earnings:** `measuredCPM × minutesAway × 0.5`, minutes capped at 480.
 - **Refunds:** deleting a part refunds 100% in build mode. Experimenting must be free.
 
@@ -155,7 +169,7 @@ Each workshop has a delivery goal: send coins to the Grand Contraption to finish
 
 | Workshop | New idea | Delivery goal (coins) | Target play time |
 | --- | --- | --- | --- |
-| 1 Garage | Gravity, bounce, dominoes | 1,000 | 45 min |
+| 1 Garage | Gravity, bounce, dominoes | 10,000 (was 1,000; see below) | 45 min |
 | 2 Clockworks | Timing and lifting | 25,000 | 1h 15m |
 | 3 Foundry | Transforming marbles | 500,000 | 1h 30m |
 | 4 Observatory | Air, low gravity, teleport | 10,000,000 | 1h 45m |
@@ -163,6 +177,8 @@ Each workshop has a delivery goal: send coins to the Grand Contraption to finish
 | Finale | Grand Contraption | uses all parts | 30–45 min |
 
 Total: about 8 hours main game.
+
+**Garage pacing (M3).** With the original numbers (goal 1,000, tier prices from `baseCost`), the scripted player in `tools/balance-sim/src/garage.ts` (`npm run balance:garage`) finished the Garage in about 6 minutes: bin tier 3 pays 10 per marble for 160 coins, and a bumper machine at tier 2 earns over 1,000 coins a minute by minute 4. To land in the 30–60 minute target without touching anything physical (so every golden replay holds), M3 raises only prices and the goal: `tierCostBase` Source 150, Bin 150, Bumper 120, Splitter 100, Seesaw 150, Domino Row 200; `gridBase` 300; Garage goal 10,000. The scripted expert, who already knows working machines and builds each in 60 s, now finishes in about 22 minutes, with no wait between purchases over 5 minutes; a first-time player should land in the target range, which M4 playtests confirm. The later workshops' goals above should scale by the same 10x when they are built (M5), to keep the 20–25x ladder.
 
 ### Patents (prestige-lite)
 
@@ -360,8 +376,8 @@ interface Sim {
   // options.maxSources (default 1) lets benchmarks and test rigs load several Sources.
   load(machine: Machine, seed: number, options?: { tiers?: Partial<Record<PartId, 1 | 2 | 3>>; maxSources?: number }): Promise<void>;
   step(): void;                  // exactly one 1/60 s tick
-  snapshot(): Snapshot;          // tick, coins, marble positions for the renderer
-  drainEvents(): SimEvent[];     // spawn, payout, lost (combos and triggers later)
+  snapshot(): Snapshot;          // tick, coins, marble positions, moving part poses (M3: bodies)
+  drainEvents(): SimEvent[];     // spawn, payout (with combo step and multiplier), lost
   result(): RunResult;
   dispose(): void;
 }
@@ -432,6 +448,7 @@ interface PhysicsBackend {
 - Contents: currencies, unlocks, tiers, patents, workshop progress, challenge best scores, production lines (machine + measured coins per minute), settings, `lastSeenAt` timestamp.
 - Web: IndexedDB. Desktop: local file plus Steam Cloud.
 - Machine codes: `RUBE1:` + base64url(deflate(JSON)). Version prefix allows format changes.
+- **As built (M3).** Core owns the format (`persistence/save.ts`, `migrations.ts`, `codec.ts`); storage is outside core (`packages/app-web/src/save-store.ts`, one IndexedDB document). `SaveData` is `{ saveVersion, currencies: { blueprints, patents }, unlocks, tiers, patents, current, workshops: { <id>: { coins, delivered, expansions, machine, earned, bestCombo, runTicks, completed } }, challenges, productionLines, settings: { sound, volume }, lastSeenAt }`; coins are per workshop because they reset per workshop. `readSave` runs migrations (`MIGRATIONS[i]` upgrades version i+1 to i+2; a save from a newer build is refused, never overwritten) and then repairs any damaged field to its default rather than failing. The web game saves at most every 2 s while things change, and immediately when the tab hides or closes. Machine code JSON is compact: `{ "g": [w, h], "p": [[part, x, y, rot, config?], …], "t": { part: tier } }`, deflated with fflate (identical bytes everywhere, so a machine always gets the same code). Tiers ride along so a pasted code replays to the same RunResult; every run uses `RUN_SEED` (1). Importing a code replaces the machine as one undoable edit, pays for its parts, and refuses machines wider than the player's Bench.
 
 ## Build plan for Claude Code
 
@@ -482,6 +499,8 @@ Implement the remaining Garage parts (Funnel, Bumper, Splitter, Domino Row, Sees
 ```
 
 Done when: Garage is playable start to finish in 30–60 minutes, saves survive a reload, and a machine code round-trips to an identical RunResult hash.
+
+Built as: the five parts in `core/src/parts/` (see "Garage part behaviors"), with `PartContext` grown to kinematic bodies, marble state and velocity, non-removing payouts, combo chains and triggers. The payout rule is in the Sim (`economy/combo.ts`); prices, workshop progress, delivery and grid expansion are pure functions in `core/src/economy/` over a plain `WorkshopState`, so the save is that state. `MachineEditor` takes a guard, so every edit, undo and redo is paid for. Golden replays 06–10 cover the new parts (the M1 five are unchanged). Coin popups grow and fan out with the combo step; payout sounds are a synthesised placeholder "clink" in Howler, a semitone higher per combo step (`packages/ui/src/audio.ts`). Delivering the goal opens the completion screen. `npm run e2e` also checks the starting coins and prices, the machine code dialog, and that the save survives a reload; core tests round-trip every golden machine through a code to an identical RunResult. Issue #10's dev machine viewer is `packages/app-web/viewer.html` (`npm run dev`, then `/viewer.html`): paste a code or pick a golden fixture, run with play, pause, step and 1x/2x/4x, and read the tick, coins and live hash against the committed one; the production build leaves it out. Pacing: see "Garage pacing (M3)".
 
 ### M4. Challenges, scoring and the browser demo
 

@@ -17,6 +17,8 @@ export interface PartDef {
   workshop: 1 | 2 | 3 | 4 | 5;
   footprint: { w: number; h: number };
   baseCost: number;
+  /** Base for tier prices when it differs from baseCost (the free Source). */
+  tierCostBase?: number;
   tiers: [TierStats, TierStats, TierStats];
   /** Tuning values that do not change with tier (geometry, friction, ...). */
   stats: Record<string, number>;
@@ -46,6 +48,17 @@ export interface RunResult {
   hash: string; // hash of final body states, for determinism tests
 }
 
+/** Pose of a moving part body (a domino, a seesaw plank), in world cells. */
+export interface PartBodyState {
+  /** Index of the owning part in machine.parts. */
+  part: number;
+  /** Which of that part's moving bodies, in creation order. */
+  body: number;
+  x: number;
+  y: number;
+  angle: number;
+}
+
 export interface MarbleState {
   id: number;
   x: number;
@@ -60,11 +73,17 @@ export interface Snapshot {
   tick: number;
   coins: number;
   marbles: MarbleState[]; // ascending id
+  /** Moving part bodies, in creation order (stable for a machine). */
+  bodies: PartBodyState[];
 }
 
 export type SimEvent =
   | { type: "spawn"; tick: number; part: number; marble: number }
-  | { type: "payout"; tick: number; part: number; marble: number; amount: number; combo: number }
+  /**
+   * amount = base payout x marble value x combo multiplier. combo is the step
+   * count of the chain (1 for a first payout); marble is 0 for chains with none.
+   */
+  | { type: "payout"; tick: number; part: number; marble: number; amount: number; combo: number; multiplier: number }
   | { type: "lost"; tick: number; marble: number };
 
 export interface LoadOptions {

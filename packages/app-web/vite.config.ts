@@ -7,8 +7,11 @@ export default defineConfig({
   // Sprites and assets/manifest.json are served as-is from the repo's assets/ folder.
   publicDir: "../../assets",
   build: {
+    // Only the game. viewer.html (the dev machine viewer) is served by
+    // `npm run dev` but never shipped.
+    rollupOptions: { input: "index.html" },
     outDir: "dist",
     emptyOutDir: true,
-    chunkSizeWarningLimit: 4096, // Rapier's deterministic build inlines its WASM
+    chunkSizeWarningLimit: 4608, // Rapier's deterministic build inlines its WASM
   },
 });

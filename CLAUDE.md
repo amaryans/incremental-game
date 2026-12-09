@@ -97,7 +97,11 @@ Node 22.12+ (see `.nvmrc`), npm workspaces. Run from the repo root.
 | `npm run dev` | Vite dev server for `packages/app-web` |
 | `npm run check` | lint + typecheck + test, run before every commit |
 | `npm run perf` | Headless 2,000-marble tick benchmark; fails over the p95 budget in `tools/perf/budget.json` |
-| `npm run e2e` | Browser smoke test (Playwright): build Source → Ramp → Bin, run, see coins. Needs `npm run build` first |
+| `npm run e2e` | Browser smoke test (Playwright): build Source → Ramp → Bin, run, see coins, export a code, reload and keep the save. Needs `npm run build` first |
+| `npm run balance:garage` | Scripted-player Garage pacing estimate (rerun after changing prices in `data/`) |
+
+The dev machine viewer (paste a machine code or pick a golden replay, watch it run, compare hashes) is at
+`/viewer.html` under `npm run dev`; it is not in the production build.
 
 Tests live in `packages/*/test/**/*.test.ts` (or next to source as `*.test.ts`) and
 `test/` at the root.

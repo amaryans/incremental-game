@@ -34,6 +34,41 @@
       "maxCombo": 1,
       "payouts": 24,
       "hash": "c33c3e100b44154b"
+    },
+    "06-bumper-combo": {
+      "ticks": 1800,
+      "coins": 104.5,
+      "maxCombo": 3,
+      "payouts": 84,
+      "hash": "93aea084dba88220"
+    },
+    "07-splitter-fan": {
+      "ticks": 1800,
+      "coins": 87,
+      "maxCombo": 1,
+      "payouts": 29,
+      "hash": "118a7620ccef19e8"
+    },
+    "08-domino-chain": {
+      "ticks": 1800,
+      "coins": 79.75,
+      "maxCombo": 10,
+      "payouts": 56,
+      "hash": "e01755acb785e241"
+    },
+    "09-seesaw-launch": {
+      "ticks": 1800,
+      "coins": 29,
+      "maxCombo": 1,
+      "payouts": 29,
+      "hash": "f4af70e4081a8ba2"
+    },
+    "10-garage-contraption": {
+      "ticks": 1800,
+      "coins": 323.5,
+      "maxCombo": 5,
+      "payouts": 111,
+      "hash": "13a5a3f3747d88b4"
     }
   }
 }

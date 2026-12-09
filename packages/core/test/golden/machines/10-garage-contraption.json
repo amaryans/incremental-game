@@ -1,0 +1,117 @@
+{
+  "description": "The whole Garage on a 20-wide expanded grid, mostly tier 2: a splitter sends marbles left over a bumper into a funnel and bin, and right down a ramp across a Domino Row onto a seesaw that flings them into bins on both sides.",
+  "tiers": {
+    "source": 2,
+    "bin": 2,
+    "bumper": 2,
+    "domino": 2,
+    "seesaw": 2
+  },
+  "machine": {
+    "version": 1,
+    "grid": {
+      "w": 20,
+      "h": 12
+    },
+    "parts": [
+      {
+        "part": "source",
+        "x": 7,
+        "y": 0,
+        "rot": 0
+      },
+      {
+        "part": "splitter",
+        "x": 7,
+        "y": 2,
+        "rot": 0,
+        "config": {
+          "pattern": 0,
+          "flip": 0
+        }
+      },
+      {
+        "part": "bumper",
+        "x": 5,
+        "y": 6,
+        "rot": 0
+      },
+      {
+        "part": "funnel",
+        "x": 3,
+        "y": 8,
+        "rot": 0
+      },
+      {
+        "part": "bin",
+        "x": 4,
+        "y": 10,
+        "rot": 0
+      },
+      {
+        "part": "ramp",
+        "x": 8,
+        "y": 4,
+        "rot": 0,
+        "config": {
+          "length": 2,
+          "flip": 0
+        }
+      },
+      {
+        "part": "domino",
+        "x": 10,
+        "y": 5,
+        "rot": 0,
+        "config": {
+          "flip": 0
+        }
+      },
+      {
+        "part": "seesaw",
+        "x": 15,
+        "y": 8,
+        "rot": 0,
+        "config": {
+          "flip": 0
+        }
+      },
+      {
+        "part": "bin",
+        "x": 11,
+        "y": 11,
+        "rot": 0
+      },
+      {
+        "part": "bin",
+        "x": 12,
+        "y": 11,
+        "rot": 0
+      },
+      {
+        "part": "bin",
+        "x": 13,
+        "y": 11,
+        "rot": 0
+      },
+      {
+        "part": "bin",
+        "x": 17,
+        "y": 11,
+        "rot": 0
+      },
+      {
+        "part": "bin",
+        "x": 18,
+        "y": 11,
+        "rot": 0
+      },
+      {
+        "part": "bin",
+        "x": 19,
+        "y": 11,
+        "rot": 0
+      }
+    ]
+  }
+}

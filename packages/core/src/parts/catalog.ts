@@ -1,5 +1,10 @@
 // Part definitions loaded from data/parts/*.json. All tuning lives in data.
 import binJson from "../../../../data/parts/bin.json" with { type: "json" };
+import bumperJson from "../../../../data/parts/bumper.json" with { type: "json" };
+import dominoJson from "../../../../data/parts/domino.json" with { type: "json" };
+import funnelJson from "../../../../data/parts/funnel.json" with { type: "json" };
+import seesawJson from "../../../../data/parts/seesaw.json" with { type: "json" };
+import splitterJson from "../../../../data/parts/splitter.json" with { type: "json" };
 import rampJson from "../../../../data/parts/ramp.json" with { type: "json" };
 import sourceJson from "../../../../data/parts/source.json" with { type: "json" };
 import simJson from "../../../../data/sim.json" with { type: "json" };
@@ -34,6 +39,8 @@ export function parsePartDef(json: unknown): PartDef {
     fail(id, "footprint must have positive integer w and h");
   }
   if (typeof j["baseCost"] !== "number") fail(id, "baseCost must be a number");
+  const tierCostBase = j["tierCostBase"];
+  if (tierCostBase !== undefined && typeof tierCostBase !== "number") fail(id, "tierCostBase must be a number");
   if (typeof j["blueprintRequired"] !== "boolean") fail(id, "blueprintRequired must be a boolean");
   const tiers = j["tiers"];
   if (!Array.isArray(tiers) || tiers.length !== 3) fail(id, "tiers must have exactly 3 entries");
@@ -47,11 +54,12 @@ export function parsePartDef(json: unknown): PartDef {
     tiers: t,
     stats: numbers(id, "stats", j["stats"]),
     blueprintRequired: j["blueprintRequired"],
+    ...(tierCostBase === undefined ? {} : { tierCostBase }),
   };
 }
 
 export const PART_DEFS: ReadonlyMap<PartId, PartDef> = new Map(
-  [sourceJson, rampJson, binJson].map((j) => {
+  [sourceJson, rampJson, binJson, funnelJson, bumperJson, splitterJson, dominoJson, seesawJson].map((j) => {
     const def = parsePartDef(j);
     return [def.id, def] as const;
   }),
@@ -77,10 +85,19 @@ export function tierStat(def: PartDef, tier: Tier, key: string): number {
   return v;
 }
 
+export interface ComboConfig {
+  /** A payout continues a chain if it lands within this many ticks of the last. */
+  windowTicks: number;
+  /** Multiplier added per step of a chain (the first payout is step 0). */
+  stepBonus: number;
+  maxMultiplier: number;
+}
+
 export interface SimConfig {
   gravity: Vec2;
   despawnMarginCells: number;
   maxActiveMarbles: number;
+  combo: ComboConfig;
 }
 
 export const SIM_CONFIG: SimConfig = simJson;

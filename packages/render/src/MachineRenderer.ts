@@ -2,8 +2,8 @@
 // and never writes to the Sim. Particles, popups and part animation are
 // render-only.
 import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
-import type { Machine, PlacedPart, Snapshot, Tier } from "@rube/core";
-import { partBounds, partDef, partShapes } from "@rube/core";
+import type { Machine, PartBodyState, PlacedPart, ShapeSpec, Snapshot, Tier } from "@rube/core";
+import { partBounds, partDef, partGeometry } from "@rube/core";
 import { interpolateMarbles } from "./interpolate.js";
 import type { DrawnMarble } from "./interpolate.js";
 import { fitGrid, screenToGrid } from "./layout.js";
@@ -26,6 +26,15 @@ export interface RendererOptions {
 interface Popup {
   text: Text;
   age: number;
+}
+
+/** A drawn moving part body (a domino, a seesaw plank), posed from snapshots. */
+interface Mover {
+  part: number;
+  body: number;
+  view: Graphics;
+  /** Rest pose in pixels and radians, shown while building. */
+  rest: { x: number; y: number; angle: number };
 }
 
 interface AnimatedLayer {
@@ -57,6 +66,8 @@ export class MachineRenderer {
   private layout: GridLayout = { cell: 32, originX: 0, originY: 0 };
   private insets: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
   private partViews: Container[] = [];
+  private movers: Mover[] = [];
+  private readonly moverLayer = new Container();
   private animated: AnimatedLayer[] = [];
   private animTime = 0;
 
@@ -91,7 +102,7 @@ export class MachineRenderer {
     this.app.canvas.style.display = "block";
     this.host.appendChild(this.app.canvas);
     this.tiers = options.tiers ?? {};
-    this.world.addChild(this.backdrop, this.guides, this.partsLayer, this.marbleLayer, this.overlay, this.ghostLayer, this.popupLayer);
+    this.world.addChild(this.backdrop, this.guides, this.partsLayer, this.moverLayer, this.marbleLayer, this.overlay, this.ghostLayer, this.popupLayer);
     this.app.stage.addChild(this.world);
     this.marbleTexture = this.makeMarbleTexture();
     if (options.manifestUrl) await this.loadManifest(options.manifestUrl);
@@ -138,6 +149,12 @@ export class MachineRenderer {
     else this.rebuildParts();
   }
 
+  /** Owned tiers (they pick sprite art). */
+  setTiers(tiers: Partial<Record<string, Tier>>): void {
+    this.tiers = { ...tiers };
+    this.rebuildParts();
+  }
+
   /** Show the Source's drop line and other build-mode helpers. */
   setGuides(on: boolean): void {
     this.showGuides = on;
@@ -168,24 +185,31 @@ export class MachineRenderer {
     this.curr = curr;
   }
 
-  /** Floating coin number at a part (render-only juice). */
-  payout(partIndex: number, amount: number): void {
+  /**
+   * Floating coin number at a part (render-only juice). Combos (one marble's
+   * chain of payouts) show their step and grow with it.
+   */
+  payout(partIndex: number, amount: number, combo = 1): void {
     const p = this.machine.parts[partIndex];
     if (!p) return;
     if (this.popups.length >= MAX_POPUPS) this.popups.shift()?.text.destroy();
     const b = partBounds(p);
+    const shown = Number.isInteger(amount) ? String(amount) : amount.toFixed(2).replace(/0$/, "");
+    const big = Math.min(1.8, 1 + (combo - 1) * 0.08);
     const text = new Text({
-      text: `+${amount}`,
+      text: combo >= 2 ? `+${shown} ×${combo}` : `+${shown}`,
       style: {
-        fill: PALETTE.gold,
+        fill: combo >= 3 ? PALETTE.parchment : PALETTE.gold,
         fontFamily: "Georgia, serif",
         fontWeight: "bold",
-        fontSize: Math.max(12, Math.round(this.layout.cell * 0.45)),
-        stroke: { color: PALETTE.soot, width: 3 },
+        fontSize: Math.max(12, Math.round(this.layout.cell * 0.45 * big)),
+        stroke: { color: combo >= 3 ? PALETTE.copper : PALETTE.soot, width: 3 },
       },
     });
     text.anchor.set(0.5, 1);
-    text.position.set((b.x + b.w / 2) * this.layout.cell, b.y * this.layout.cell);
+    // Fan out a combo's popups so a fast chain (a domino row) stays readable.
+    const fan = combo >= 2 ? (((combo - 1) % 5) - 2) * 0.45 : 0;
+    text.position.set((b.x + b.w / 2 + fan) * this.layout.cell, b.y * this.layout.cell);
     this.popupLayer.addChild(text);
     this.popups.push({ text, age: 0 });
   }
@@ -219,6 +243,8 @@ export class MachineRenderer {
       s.width = diameter;
       s.height = diameter;
     }
+
+    this.drawMovers(alpha);
 
     this.animTime += animDt;
     for (const a of this.animated) a.sprite.rotation = layerAngle(a.layer.motion, this.animTime);
@@ -305,7 +331,9 @@ export class MachineRenderer {
 
   private rebuildParts(): void {
     for (const v of this.partsLayer.removeChildren()) v.destroy({ children: true });
+    for (const v of this.moverLayer.removeChildren()) v.destroy({ children: true });
     this.animated = [];
+    this.movers = [];
     this.partViews = this.machine.parts.map((p, i) => {
       const view = this.drawPart(p, false);
       view.visible = i !== this.hidden;
@@ -314,6 +342,27 @@ export class MachineRenderer {
     });
     this.drawGuides();
     this.drawOverlay();
+  }
+
+  /** Moving part bodies: at rest in build mode, posed from interpolated snapshots while running. */
+  private drawMovers(alpha: number): void {
+    const curr = this.curr?.bodies;
+    const prev = this.prev?.bodies ?? curr;
+    const c = this.layout.cell;
+    for (let i = 0; i < this.movers.length; i++) {
+      const m = this.movers[i];
+      if (!m) continue;
+      m.view.visible = m.part !== this.hidden;
+      const a = curr?.[i];
+      if (!a || a.part !== m.part || a.body !== m.body) {
+        m.view.position.set(m.rest.x, m.rest.y);
+        m.view.rotation = m.rest.angle;
+        continue;
+      }
+      const b: PartBodyState = prev?.[i] ?? a;
+      m.view.position.set((b.x + (a.x - b.x) * alpha) * c, (b.y + (a.y - b.y) * alpha) * c);
+      m.view.rotation = b.angle + (a.angle - b.angle) * alpha;
+    }
   }
 
   /** One part: sprites from the manifest if it has art, otherwise flat shapes from its colliders. */
@@ -327,7 +376,7 @@ export class MachineRenderer {
     if (layers && textures?.every((t) => t)) {
       view.addChild(this.spriteLayers(p, layers, isGhost));
     } else {
-      view.addChild(this.flatPart(p));
+      view.addChild(this.flatPart(p, isGhost));
     }
     return view;
   }
@@ -369,35 +418,78 @@ export class MachineRenderer {
     return outer;
   }
 
-  private flatPart(p: PlacedPart): Graphics {
-    const c = this.layout.cell;
-    const g = new Graphics();
-    const b = partBounds(p);
-    if (p.part === "source") {
-      // A hopper with an outlet at the cell centre (where marbles appear).
-      g.poly([0.08 * c, 0.1 * c, 0.92 * c, 0.1 * c, 0.62 * c, 0.62 * c, 0.38 * c, 0.62 * c]).fill(PALETTE.brass).stroke({ width: 2, color: PALETTE.soot });
-      g.rect(0.4 * c, 0.6 * c, 0.2 * c, 0.22 * c).fill(PALETTE.copper).stroke({ width: 2, color: PALETTE.soot });
-      return g;
-    }
-    const shapes = partShapes(p, this.tiers[p.part] ?? 1);
+  private drawShapes(g: Graphics, p: PlacedPart, shapes: ShapeSpec[], c: number, moving = false): void {
     for (const s of shapes) {
+      if (s.sensor && moving) continue; // seesaw sensors are invisible
       const ox = s.offset?.x ?? 0;
       const oy = s.offset?.y ?? 0;
-      const fill = s.sensor ? { color: SOOT_DARK, alpha: 0.85 } : { color: p.part === "bin" ? PALETTE.copper : PALETTE.brass };
+      const color = p.part === "bin" || p.part === "bumper" || (p.part === "seesaw" && !moving) ? PALETTE.copper : p.part === "domino" && moving ? PALETTE.parchment : PALETTE.brass;
+      const fill = s.sensor ? { color: SOOT_DARK, alpha: 0.85 } : { color };
       if (s.shape.kind === "polygon") {
         g.poly(s.shape.points.flatMap((pt) => [(pt.x + ox) * c, (pt.y + oy) * c])).fill(fill);
-        if (!s.sensor) g.stroke({ width: 1.5, color: PALETTE.soot, alpha: 0.8 });
       } else if (s.shape.kind === "box") {
         g.rect((ox - s.shape.halfW) * c, (oy - s.shape.halfH) * c, s.shape.halfW * 2 * c, s.shape.halfH * 2 * c).fill(fill);
       } else {
         g.circle(ox * c, oy * c, s.shape.radius * c).fill(fill);
       }
+      if (!s.sensor) g.stroke({ width: 1.5, color: PALETTE.soot, alpha: 0.8 });
+    }
+  }
+
+  private flatPart(p: PlacedPart, isGhost: boolean): Container {
+    const c = this.layout.cell;
+    const root = new Container();
+    const g = new Graphics();
+    root.addChild(g);
+    const b = partBounds(p);
+    if (p.part === "source") {
+      // A hopper with an outlet at the cell centre (where marbles appear).
+      g.poly([0.08 * c, 0.1 * c, 0.92 * c, 0.1 * c, 0.62 * c, 0.62 * c, 0.38 * c, 0.62 * c]).fill(PALETTE.brass).stroke({ width: 2, color: PALETTE.soot });
+      g.rect(0.4 * c, 0.6 * c, 0.2 * c, 0.22 * c).fill(PALETTE.copper).stroke({ width: 2, color: PALETTE.soot });
+      return root;
+    }
+    const geometry = partGeometry(p, this.tiers[p.part] ?? 1);
+    this.drawShapes(g, p, geometry.statics, c);
+    if (!isGhost) {
+      // Moving bodies get their own Graphics, positioned in world cells by drawMovers.
+      const index = this.machine.parts.indexOf(p);
+      geometry.moving.forEach((m, body) => {
+        const view = new Graphics();
+        this.drawShapes(view, p, m.shapes, c, true);
+        const rest = { x: (b.x + m.origin.x) * c, y: (b.y + m.origin.y) * c, angle: m.angle };
+        view.position.set(rest.x, rest.y);
+        view.rotation = rest.angle;
+        this.moverLayer.addChild(view);
+        this.movers.push({ part: index, body, view, rest });
+      });
+    } else {
+      for (const m of geometry.moving) {
+        const view = new Graphics();
+        this.drawShapes(view, p, m.shapes, c, true);
+        view.position.set(m.origin.x * c, m.origin.y * c);
+        view.rotation = m.angle;
+        root.addChild(view);
+      }
+    }
+    if (p.part === "bumper") {
+      const r = (partDef("bumper").stats["radius"] ?? 0.3) * c;
+      g.circle(0.5 * c, 0.5 * c, r * 0.45).fill(PALETTE.gold).stroke({ width: 1.5, color: PALETTE.soot });
+    }
+    if (p.part === "splitter") {
+      // Which way the next marble goes is state; show the pattern instead.
+      const pattern = p.config?.["pattern"] === 1 ? "LLR" : "LR";
+      const flip = p.config?.["flip"] === 1;
+      const label = flip ? pattern.replace(/L/g, "x").replace(/R/g, "L").replace(/x/g, "R") : pattern;
+      const t = new Text({ text: label, style: { fill: PALETTE.verdigris, fontFamily: "Georgia, serif", fontWeight: "bold", fontSize: Math.max(8, Math.round(c * 0.26)) } });
+      t.anchor.set(0.5, 0.5);
+      t.position.set(0.5 * c, 0.55 * c);
+      root.addChild(t);
     }
     if (p.part === "bin") {
       // Gold coin mark on the bin face so bins read as "pays out".
       g.circle(b.w * 0.5 * c, b.h * 0.68 * c, 0.12 * c).fill(PALETTE.gold).stroke({ width: 1.5, color: PALETTE.soot });
     }
-    return g;
+    return root;
   }
 
   /** Dotted drop line under the Source so the first ramp is easy to place. */

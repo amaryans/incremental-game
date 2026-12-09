@@ -1,0 +1,22 @@
+{
+  "id": "splitter",
+  "name": "Splitter",
+  "workshop": 1,
+  "footprint": { "w": 1, "h": 1 },
+  "baseCost": 40,
+  "tierCostBase": 100,
+  "blueprintRequired": false,
+  "stats": {
+    "floorTop": 0.8,
+    "floorThickness": 0.12,
+    "floorInset": 0.08,
+    "sensorTop": 0.3,
+    "liftSpeed": 1.5,
+    "friction": 0.1
+  },
+  "tiers": [
+    { "kickSpeed": 3 },
+    { "kickSpeed": 4 },
+    { "kickSpeed": 5 }
+  ]
+}

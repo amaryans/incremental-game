@@ -7,7 +7,8 @@ import type { GameController } from "./controller/GameController.js";
 import { injectStyles } from "./styles.js";
 
 export { GameController, defaultTool, SPEEDS } from "./controller/GameController.js";
-export type { GameState, GameView, GameOptions, Tool, Speed, Mods } from "./controller/GameController.js";
+export type { GameState, GameView, GameOptions, GameAudio, Tool, Speed, Mods } from "./controller/GameController.js";
+export { createHowlerAudio, clinkWav, comboRate } from "./audio.js";
 export { createStore, useStore } from "./store.js";
 export type { Store } from "./store.js";
 export { INSETS, OVERLAY_CSS, injectStyles } from "./styles.js";

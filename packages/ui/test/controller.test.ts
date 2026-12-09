@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { RapierBackend } from "@rube/core";
-import type { Machine, PlacedPart, Snapshot } from "@rube/core";
+import { RapierBackend, newSave, readSave } from "@rube/core";
+import type { Machine, PlacedPart, SaveData, Snapshot, Tiers } from "@rube/core";
 import { GameController } from "../src/controller/GameController.js";
 import type { GameView } from "../src/controller/GameController.js";
 
@@ -11,8 +11,13 @@ class FakeView implements GameView {
   hidden = -1;
   guides = false;
   curr: Snapshot | null = null;
+  tiers: Tiers = {};
   payouts: [number, number][] = [];
+  combos: number[] = [];
   frames = 0;
+  setTiers(t: Tiers) {
+    this.tiers = t;
+  }
   setMachine(m: Machine) {
     this.machine = m;
   }
@@ -31,8 +36,9 @@ class FakeView implements GameView {
   setSnapshots(_p: Snapshot | null, c: Snapshot | null) {
     this.curr = c;
   }
-  payout(part: number, amount: number) {
+  payout(part: number, amount: number, combo: number) {
     this.payouts.push([part, amount]);
+    this.combos.push(combo);
   }
   clearPopups() {}
   render() {
@@ -40,15 +46,24 @@ class FakeView implements GameView {
   }
 }
 
-function setup() {
+/** A fresh save; `coins` overrides the Garage's starting coins. */
+function saveWith(coins?: number): SaveData {
+  const save = newSave();
+  const garage = save.workshops["garage"];
+  if (garage && coins !== undefined) garage.coins = coins;
+  return save;
+}
+
+function setup(save: SaveData = saveWith(10_000)) {
+  const sounds: number[] = [];
   const game = new GameController({
-    machine: { version: 1, grid: { w: 16, h: 12 }, parts: [] },
-    tray: ["source", "ramp", "bin"],
+    save,
     makeBackend: () => new RapierBackend(),
+    audio: { payout: (combo) => sounds.push(combo), setEnabled: () => {} },
   });
   const view = new FakeView();
   game.attach(view);
-  return { game, view };
+  return { game, view, sounds };
 }
 
 /** Click a cell centre, as the pointer would. */
@@ -60,7 +75,7 @@ const click = (game: GameController, x: number, y: number, button: 0 | 2 = 0) =>
 
 describe("GameController: the M2 'done when' path", () => {
   it("builds Source -> Ramp -> Bin with tray clicks and keys, runs it, and coins tick up", async () => {
-    const { game, view } = setup();
+    const { game, view, sounds } = setup();
     game.key("1"); // Source
     click(game, 1, 0);
     expect(game.state.tool).toBeNull(); // one Source per machine
@@ -81,11 +96,12 @@ describe("GameController: the M2 'done when' path", () => {
     expect(game.state.runCoins).toBeGreaterThanOrEqual(3);
     expect(view.payouts.length).toBe(game.state.runCoins);
     expect(view.payouts.every(([part]) => part === 2)).toBe(true);
+    expect(sounds).toHaveLength(view.payouts.length);
     expect(game.state.tick).toBe(300);
 
-    await game.toggleRun(); // back to build, coins banked
+    await game.toggleRun(); // back to build; coins were banked as they landed
     expect(game.state.mode).toBe("build");
-    expect(game.state.bank).toBeGreaterThanOrEqual(3);
+    expect(game.state.coins).toBe(10_000 - 15 + game.state.runCoins);
     expect(view.curr).toBeNull();
   });
 });
@@ -221,5 +237,108 @@ describe("GameController: run mode", () => {
     await new Promise((r) => setTimeout(r, 50));
     game.key("Escape");
     expect(game.state.mode).toBe("build");
+  });
+});
+
+describe("GameController: Garage economy", () => {
+  const build = (game: GameController) => {
+    game.selectTool("source");
+    click(game, 1, 0);
+    game.selectTool("ramp");
+    game.key("]");
+    click(game, 1, 2);
+    game.selectTool("bin");
+    click(game, 5, 4);
+  };
+
+  it("starts with 30 coins, charges for parts at rising prices and refunds deletes in full", () => {
+    const { game } = setup(saveWith());
+    expect(game.state.coins).toBe(30);
+    expect(game.state.costs).toMatchObject({ source: 0, ramp: 5, bin: 10, funnel: 15, bumper: 25, splitter: 40, domino: 60, seesaw: 80 });
+    build(game);
+    expect(game.state.coins).toBe(15);
+    expect(game.state.costs["bin"]).toBe(12);
+    click(game, 5, 4, 2); // right-click deletes the bin
+    expect(game.state.coins).toBe(25);
+    game.undo();
+    expect(game.state.coins).toBe(15);
+  });
+
+  it("refuses parts the player can't afford and says why on the ghost", () => {
+    const { game, view } = setup(saveWith(20));
+    game.selectTool("bumper");
+    game.hoverAt(at(6, 6));
+    expect(view.ghost?.valid).toBe(false);
+    expect(game.state.problem).toBe("Needs 25 coins (you have 20)");
+    click(game, 6, 6);
+    expect(game.machine.parts).toEqual([]);
+  });
+
+  it("buys tiers that the next run uses, and upgrades every copy", async () => {
+    const { game, view } = setup(saveWith(1000));
+    build(game);
+    game.upgrade("bin");
+    expect(game.state.coins).toBe(1000 - 15 - 600);
+    expect(game.state.tiers).toEqual({ bin: 2 });
+    expect(view.tiers).toEqual({ bin: 2 });
+    expect(game.state.tierPrices["bin"]).toBe(2400);
+    game.upgrade("bin");
+    expect(game.state.problem).toBe("Needs 2400 coins (you have 385)");
+    await game.toggleRun();
+    for (let i = 0; i < 60 * 3; i++) game.frame(1 / 60);
+    expect(view.payouts.length).toBeGreaterThan(0);
+    expect(view.payouts.every(([, amount]) => amount === 3)).toBe(true);
+  });
+
+  it("expands the grid two columns at a time, and undo never shrinks it", () => {
+    const { game, view } = setup(saveWith(500));
+    game.selectTool("bin");
+    click(game, 15, 5);
+    game.expandGrid();
+    expect(view.machine?.grid).toEqual({ w: 18, h: 12 });
+    expect(game.state.coins).toBe(500 - 10 - 300);
+    expect(game.state.expandPrice).toBe(750);
+    click(game, 17, 5);
+    game.undo();
+    game.undo();
+    expect(game.machine.grid).toEqual({ w: 18, h: 12 });
+    expect(game.machine.parts).toEqual([]);
+  });
+
+  it("delivers coins to the Grand Contraption and celebrates at the goal", () => {
+    const { game } = setup(saveWith(10_500.5));
+    game.deliver();
+    expect(game.state).toMatchObject({ delivered: 10_000, completed: true, celebrating: true, coins: 500.5 });
+    game.key("Escape");
+    expect(game.state.celebrating).toBe(false);
+    game.deliver(); // nothing left to deliver: the goal is met
+    expect(game.state.delivered).toBe(10_000);
+  });
+
+  it("exports a machine code and imports it, paying for the parts", () => {
+    const a = setup(saveWith(1000));
+    build(a.game);
+    a.game.upgrade("bin");
+    const code = a.game.exportCode();
+    expect(code).toMatch(/^RUBE1:/);
+    const b = setup(saveWith(100));
+    expect(b.game.importCode(code)).toBeNull();
+    expect(b.game.machine.parts).toEqual(a.game.machine.parts);
+    expect(b.game.state.coins).toBe(85);
+    expect(b.game.importCode("RUBE1:nonsense")).toMatch(/damaged/);
+    const poor = setup(saveWith(3));
+    expect(poor.game.importCode(code)).toBe("Needs 15 coins (you have 3)");
+  });
+
+  it("saves and restores coins, tiers, machine and delivery", () => {
+    const a = setup(saveWith(2000));
+    build(a.game);
+    a.game.upgrade("source");
+    a.game.expandGrid();
+    a.game.deliver();
+    const save = readSave(JSON.parse(JSON.stringify(a.game.toSave())));
+    const b = setup(save);
+    expect(b.game.machine).toEqual(a.game.machine);
+    expect(b.game.state).toMatchObject({ coins: a.game.state.coins, delivered: a.game.state.delivered, tiers: { source: 2 }, grid: { w: 18, h: 12 } });
   });
 });
