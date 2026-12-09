@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rube level editor (dev)</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2622; color: #e8dcc2; font-family: Georgia, "Times New Roman", serif; }
+      #stage, #ui { position: fixed; inset: 0; }
+      #stage { touch-action: none; }
+      #boot { position: fixed; inset: 0; display: grid; place-items: center; color: #b08d57; letter-spacing: 0.1em; }
+    </style>
+  </head>
+  <body>
+    <div id="boot">Unrolling the blueprints…</div>
+    <div id="stage"></div>
+    <div id="ui"></div>
+    <script type="module" src="/src/editor.ts"></script>
+  </body>
+</html>

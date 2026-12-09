@@ -1,0 +1,15 @@
+{
+  "id": "garage-08",
+  "workshop": 1,
+  "title": "Chain Reaction",
+  "note": "When the last domino falls, the next thing must already be listening. — Dr. Q. Vance",
+  "grid": { "w": 14, "h": 10 },
+  "fixed": [
+    {"part": "source", "x": 1, "y": 0, "rot": 0},
+    {"part": "bin", "x": 0, "y": 9, "rot": 0}
+  ],
+  "tray": { "ramp": 3, "domino": 2, "bumper": 2 },
+  "target": { "type": "comboAtLeast", "combo": 12, "windowTicks": 1800 },
+  "stars": { "partsCostMax": 154, "footprintMax": 20 },
+  "rewards": { "blueprints": [1, 1, 1] }
+}

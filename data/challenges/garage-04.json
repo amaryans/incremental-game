@@ -1,0 +1,16 @@
+{
+  "id": "garage-04",
+  "workshop": 1,
+  "title": "Bounce House",
+  "note": "Hit it twice and it pays twice. Hit it with style and it pays more. — Dr. Q. Vance",
+  "grid": { "w": 10, "h": 10 },
+  "fixed": [
+    {"part": "source", "x": 4, "y": 0, "rot": 0},
+    {"part": "funnel", "x": 3, "y": 7, "rot": 0},
+    {"part": "bin", "x": 4, "y": 9, "rot": 0}
+  ],
+  "tray": { "bumper": 3, "ramp": 2 },
+  "target": { "type": "comboAtLeast", "combo": 3, "windowTicks": 1800 },
+  "stars": { "partsCostMax": 54, "footprintMax": 12 },
+  "rewards": { "blueprints": [1, 1, 1] }
+}

@@ -1,10 +1,16 @@
 // Turns player input into core commands. Build mode edits the machine through
-// MachineEditor (with undo/redo), paying for every edit from the workshop's
-// coins; run mode drives a Sim at a fixed 60 Hz with FixedStepper, banks its
-// payouts as they land, and hands snapshots to the view. Input arrives already
-// in grid cells, so this class has no DOM or Pixi dependency and is tested
-// headless.
+// MachineEditor (with undo/redo); run mode drives a Sim at a fixed 60 Hz with
+// FixedStepper and hands snapshots to the view. Input arrives already in grid
+// cells, so this class has no DOM or Pixi dependency and is tested headless.
+//
+// The same build/run tools work in three places (a "context"):
+// - the Bench: the workshop's free-build grid, where every edit is paid for
+//   from its coins and payouts are banked as they land;
+// - a challenge: a fixed layout and a limited tray, parts are free, every run
+//   lasts the challenge's window at tier 1 and ends with a scored result;
+// - design: the dev level editor's sandbox (every Garage part, free, no limit).
 import {
+  ChallengeTracker,
   FixedStepper,
   MachineEditor,
   RUN_SEED,
@@ -13,7 +19,11 @@ import {
   buyTier,
   canFlip,
   canRotate,
+  challengeDef,
+  challengeEditProblem,
+  challengeMachine,
   createSim,
+  describeTarget,
   decodeMachine,
   defaultConfig,
   deliver,
@@ -27,11 +37,33 @@ import {
   partAt,
   partBounds,
   partDef,
+  playerParts,
+  recordRun,
   spendable,
+  trayLeft,
+  workshopChallenges,
   workshopDef,
   SPLITTER_PATTERNS,
 } from "@rube/core";
-import type { BackendFactory, Machine, PartId, PlacedPart, Rot, SaveData, Sim, Snapshot, Tiers, WorkshopDef, WorkshopState } from "@rube/core";
+import type {
+  BackendFactory,
+  ChallengeBest,
+  ChallengeDef,
+  ChallengeResult,
+  EditGuard,
+  Machine,
+  PartId,
+  PlacedPart,
+  RecordedRun,
+  Rot,
+  SaveData,
+  Settings,
+  Sim,
+  Snapshot,
+  Tiers,
+  WorkshopDef,
+  WorkshopState,
+} from "@rube/core";
 import { createStore } from "../store.js";
 import type { Store } from "../store.js";
 
@@ -43,6 +75,8 @@ export interface GameView {
   setHighlight(index: number): void;
   setHidden(index: number): void;
   setGuides(on: boolean): void;
+  /** The first `count` parts are fixed (a challenge's layout); the view marks them. */
+  setFixed?(count: number): void;
   setSnapshots(prev: Snapshot | null, curr: Snapshot | null): void;
   payout(partIndex: number, amount: number, combo: number): void;
   clearPopups(): void;
@@ -53,6 +87,7 @@ export interface GameView {
 export interface GameAudio {
   payout(combo: number): void;
   setEnabled(on: boolean): void;
+  setVolume?(volume: number): void;
 }
 
 export interface Tool {
@@ -64,7 +99,39 @@ export interface Tool {
 export type Speed = 1 | 2 | 4;
 export const SPEEDS: readonly Speed[] = [1, 2, 4];
 
+/** What fills the screen: the title, the Bench, the challenge list, a challenge, or the level editor's sandbox. */
+export type Screen = "title" | "bench" | "challenges" | "challenge" | "design";
+
+/** The challenge on screen, for the HUD. */
+export interface ChallengeView {
+  id: string;
+  title: string;
+  note: string | null;
+  goal: string;
+  windowTicks: number;
+  /** Position in the workshop's list (1-based) and the list's length. */
+  number: number;
+  count: number;
+  /** Progress of the current run toward the target. */
+  value: number;
+  target: number;
+  met: boolean;
+  /** Opened from the level editor: results aren't recorded. */
+  playtest: boolean;
+}
+
+/** A finished challenge run, for the results screen. */
+export interface ResultView extends ChallengeResult {
+  challenge: string;
+  blueprints: number;
+  improved: RecordedRun["improved"];
+  best: ChallengeBest;
+  /** The player's parts in this run (the level editor keeps a playtest solve). */
+  solution: PlacedPart[];
+}
+
 export interface GameState {
+  screen: Screen;
   mode: "build" | "run";
   loading: boolean;
   paused: boolean;
@@ -104,6 +171,18 @@ export interface GameState {
   bestCombo: number;
   runTicks: number;
   sound: boolean;
+  settings: Settings;
+  /** Part ids in the tray, in key order (1, 2, 3, ...). */
+  tray: PartId[];
+  /** Copies left of each tray part in a challenge; null elsewhere (no limit). */
+  trayLeft: Record<PartId, number> | null;
+  /** How many leading parts can't be edited (a challenge's fixed layout). */
+  fixedCount: number;
+  challenge: ChallengeView | null;
+  result: ResultView | null;
+  blueprints: number;
+  /** Best record per challenge id. */
+  records: Record<string, ChallengeBest>;
 }
 
 export interface GameOptions {
@@ -112,7 +191,11 @@ export interface GameOptions {
   save?: SaveData;
   audio?: GameAudio;
   seed?: number;
+  /** Where to start (default the Bench; the web app starts on the title). */
+  screen?: "title" | "bench" | "design";
 }
+
+type Context = { kind: "bench" } | { kind: "challenge"; def: ChallengeDef; playtest: boolean; tracker: ChallengeTracker | null } | { kind: "design" };
 
 interface Drag {
   index: number;
@@ -145,9 +228,11 @@ function hasConfig(part: PartId, key: string): boolean {
 
 export class GameController {
   readonly store: Store<GameState>;
-  readonly editor: MachineEditor;
-  readonly tray: readonly PartId[];
   readonly workshop: WorkshopDef;
+  private ed: MachineEditor;
+  private ctx: Context = { kind: "bench" };
+  /** The level editor's sandbox machine, kept while it playtests. */
+  private designMachine: Machine | null = null;
   private view: GameView | null = null;
   private readonly makeBackend: BackendFactory;
   private readonly seed: number;
@@ -170,13 +255,13 @@ export class GameController {
     if (!ws) throw new Error(`Save has no progress for ${this.workshop.id}`);
     this.ws = ws;
     this.tiers = { ...this.save.tiers };
-    this.tray = this.workshop.tray;
     this.makeBackend = options.makeBackend;
     this.seed = options.seed ?? RUN_SEED;
     this.audio = options.audio ?? null;
     this.audio?.setEnabled(this.save.settings.sound);
-    this.editor = new MachineEditor(this.ws.machine, (_prev, next) => editProblem(this.ws, next));
+    this.ed = this.newEditor(this.ws.machine, (_prev, next) => editProblem(this.ws, next));
     this.store = createStore<GameState>({
+      screen: options.screen === "title" ? "title" : "bench",
       mode: "build",
       loading: false,
       paused: false,
@@ -207,12 +292,38 @@ export class GameController {
       bestCombo: 0,
       runTicks: 0,
       sound: this.save.settings.sound,
+      settings: { ...this.save.settings },
+      tray: [...this.workshop.tray],
+      trayLeft: null,
+      fixedCount: 0,
+      challenge: null,
+      result: null,
+      blueprints: this.save.currencies.blueprints,
+      records: { ...this.save.challenges },
     });
-    this.editor.subscribe(() => {
-      this.ws = applyEdit(this.ws, this.editor.machine);
+    this.audio?.setVolume?.(this.save.settings.volume);
+    if (options.screen === "design") this.enterDesign(null);
+    this.onMachineChanged();
+  }
+
+  private newEditor(machine: Machine, guard: EditGuard): MachineEditor {
+    const ed = new MachineEditor(machine, guard);
+    ed.subscribe(() => {
+      if (ed !== this.ed) return;
+      if (this.ctx.kind === "bench") this.ws = applyEdit(this.ws, ed.machine);
       this.onMachineChanged();
     });
-    this.onMachineChanged();
+    return ed;
+  }
+
+  /** The build-mode editor for the machine on screen. */
+  get editor(): MachineEditor {
+    return this.ed;
+  }
+
+  /** Part ids in the tray, in key order. */
+  get tray(): readonly PartId[] {
+    return this.state.tray;
   }
 
   get state(): GameState {
@@ -225,17 +336,28 @@ export class GameController {
 
   /** The player's progress as a save document (the app stamps lastSeenAt and stores it). */
   toSave(): SaveData {
+    this.keepDraft();
     return {
-      ...this.save,
+      ...structuredClone(this.save),
       tiers: { ...this.tiers },
       workshops: { ...this.save.workshops, [this.workshop.id]: structuredClone(this.ws) },
-      settings: { ...this.save.settings, sound: this.state.sound },
+      settings: { ...this.state.settings, sound: this.state.sound },
     };
+  }
+
+  /** Remembers the player's parts in the open challenge, so it reopens as they left it. */
+  private keepDraft(): void {
+    const ctx = this.ctx;
+    if (ctx.kind !== "challenge" || ctx.playtest) return;
+    const prev = this.save.challenges[ctx.def.id];
+    const draft = playerParts(ctx.def, this.machine);
+    this.save.challenges[ctx.def.id] = { ...(prev ?? { stars: 0, output: 0, parts: 0, footprint: 0 }), draft: structuredClone(draft) };
   }
 
   attach(view: GameView): void {
     this.view = view;
-    view.setTiers(this.tiers);
+    view.setTiers(this.ctx.kind === "bench" ? this.tiers : {});
+    view.setFixed?.(this.state.fixedCount);
     view.setMachine(this.machine);
     view.setGuides(this.state.mode === "build");
     this.refreshGhost();
@@ -247,17 +369,20 @@ export class GameController {
   private syncEconomy(): void {
     const costs: Record<PartId, number> = {};
     const tierPrices: Record<PartId, number | null> = {};
+    const bench = this.ctx.kind === "bench";
     for (const id of this.tray) {
-      costs[id] = nextPartCost(this.machine, id);
-      tierPrices[id] = nextTierCost(id, this.tiers[id] ?? 1);
+      costs[id] = bench ? nextPartCost(this.machine, id) : 0;
+      tierPrices[id] = bench ? nextTierCost(id, this.tiers[id] ?? 1) : null;
     }
+    const ctx = this.ctx;
     this.store.set({
+      trayLeft: ctx.kind === "challenge" ? trayLeft(ctx.def, playerParts(ctx.def, this.machine)) : null,
       coins: this.ws.coins,
       costs,
       tiers: this.tiers,
       tierPrices,
-      expandPrice: expansionCost(this.workshop, this.ws.expansions),
-      grid: this.ws.machine.grid,
+      expandPrice: bench ? expansionCost(this.workshop, this.ws.expansions) : null,
+      grid: this.machine.grid,
       delivered: this.ws.delivered,
       completed: this.ws.completed,
       earned: this.ws.earned,
@@ -268,7 +393,7 @@ export class GameController {
 
   /** Buys the next tier of a part (every copy upgrades). */
   upgrade(part: PartId): void {
-    if (this.state.mode !== "build") return;
+    if (this.state.mode !== "build" || this.ctx.kind !== "bench") return;
     const r = buyTier(this.ws, this.tiers, part);
     if (typeof r === "string") {
       this.store.set({ problem: r, notice: null });
@@ -285,7 +410,7 @@ export class GameController {
 
   /** Buys two more columns of Bench. */
   expandGrid(): void {
-    if (this.state.mode !== "build") return;
+    if (this.state.mode !== "build" || this.ctx.kind !== "bench") return;
     const r = buyExpansion(this.workshop, this.ws);
     if (typeof r === "string") {
       this.store.set({ problem: r, notice: null });
@@ -298,6 +423,7 @@ export class GameController {
 
   /** Sends coins to the Grand Contraption. Meeting the goal opens the completion screen. */
   deliver(): void {
+    if (this.ctx.kind !== "bench") return;
     const before = this.ws;
     if (spendable(before) < 1) {
       this.store.set({ problem: "No coins to deliver yet", notice: null });
@@ -315,9 +441,176 @@ export class GameController {
   }
 
   toggleSound(): void {
-    const sound = !this.state.sound;
-    this.audio?.setEnabled(sound);
-    this.store.set({ sound });
+    this.setSettings({ sound: !this.state.sound });
+  }
+
+  /** Changes settings (sound, volume, starting speed, keyboard help). */
+  setSettings(patch: Partial<Settings>): void {
+    const settings = { ...this.state.settings, ...patch };
+    this.save.settings = settings;
+    this.audio?.setEnabled(settings.sound);
+    this.audio?.setVolume?.(settings.volume);
+    this.store.set({ settings, sound: settings.sound });
+  }
+
+  // ----------------------------------------------------------- navigation
+
+  /** Shows the title screen (the machine on screen stays as it is behind it). */
+  showTitle(): void {
+    if (this.state.mode === "run") this.stopRun();
+    this.keepDraft();
+    this.store.set({ screen: "title", result: null, tool: null });
+    this.refreshGhost();
+  }
+
+  /** Goes to the Bench (from the title, the challenge list or a challenge). */
+  openBench(): void {
+    if (this.ctx.kind !== "bench") this.enterBench();
+    this.store.set({ screen: "bench" });
+  }
+
+  /** Shows the workshop's challenge list. */
+  showChallenges(): void {
+    if (this.state.mode === "run") this.stopRun();
+    this.keepDraft();
+    this.store.set({ screen: "challenges", result: null, tool: null, records: { ...this.save.challenges } });
+    this.refreshGhost();
+  }
+
+  /** The workshop's challenges, in play order. */
+  get challenges(): ChallengeDef[] {
+    return workshopChallenges(this.workshop.workshop);
+  }
+
+  /** Opens a challenge in build mode, restoring the player's last attempt. */
+  startChallenge(id: string): void {
+    const def = challengeDef(id);
+    const rec = this.save.challenges[id];
+    const saved = rec?.draft ?? rec?.solution ?? [];
+    const machine = challengeMachine(def, saved);
+    this.enterChallenge(def, challengeEditProblem(def, machine) === null ? machine : challengeMachine(def, []), false);
+  }
+
+  /** Opens the next challenge in the list (after a result), or the list after the last. */
+  nextChallenge(): void {
+    const ctx = this.ctx;
+    const list = this.challenges;
+    const i = ctx.kind === "challenge" ? list.findIndex((c) => c.id === ctx.def.id) : -1;
+    const next = list[i + 1];
+    if (ctx.kind === "challenge" && ctx.playtest) return;
+    if (next) {
+      this.keepDraft();
+      this.startChallenge(next.id);
+    } else this.showChallenges();
+  }
+
+  /** Clears the challenge's placed parts (one undoable edit). */
+  clearChallenge(): void {
+    const ctx = this.ctx;
+    if (ctx.kind !== "challenge" || this.state.mode !== "build") return;
+    this.ed.load(challengeMachine(ctx.def, []));
+    this.select(-1);
+  }
+
+  private enterChallenge(def: ChallengeDef, machine: Machine, playtest: boolean): void {
+    if (this.state.mode === "run") this.stopRun();
+    this.keepDraft();
+    this.ctx = { kind: "challenge", def, playtest, tracker: null };
+    const list = this.challenges;
+    const n = list.findIndex((c) => c.id === def.id);
+    const progress = { value: 0, target: def.target.type === "coinsInWindow" ? def.target.coins : def.target.type === "comboAtLeast" ? def.target.combo : def.fixed.filter((p) => p.part === "bin").length };
+    this.store.set({
+      screen: "challenge",
+      challenge: {
+        id: def.id,
+        title: def.title,
+        note: def.note ?? null,
+        goal: describeTarget(def.target),
+        windowTicks: def.target.windowTicks,
+        number: n + 1,
+        count: list.length,
+        ...progress,
+        met: false,
+        playtest,
+      },
+      result: null,
+      tray: Object.keys(def.tray),
+      fixedCount: def.fixed.length,
+    });
+    this.swapMachine(machine, (_prev, next) => challengeEditProblem(def, next), {});
+  }
+
+  private enterBench(): void {
+    if (this.state.mode === "run") this.stopRun();
+    this.keepDraft();
+    this.ctx = { kind: "bench" };
+    this.store.set({ challenge: null, result: null, tray: [...this.workshop.tray], fixedCount: 0, screen: "bench" });
+    this.swapMachine(this.ws.machine, (_prev, next) => editProblem(this.ws, next), this.tiers);
+  }
+
+  /**
+   * The level editor's sandbox: every Garage part, free and unlimited, on a
+   * grid of any size. `machine` replaces the sandbox's machine (null keeps it).
+   */
+  enterDesign(machine: Machine | null): void {
+    if (this.state.mode === "run") this.stopRun();
+    this.ctx = { kind: "design" };
+    const m = machine ?? this.designMachine ?? { version: 1 as const, grid: { w: 12, h: 10 }, parts: [] };
+    this.designMachine = null;
+    this.store.set({ screen: "design", challenge: null, result: null, tray: [...this.workshop.tray], fixedCount: 0 });
+    this.swapMachine(m, () => null, {});
+  }
+
+  /** Design only: resizes the sandbox grid (refused if a part would fall outside). */
+  setDesignGrid(w: number, h: number): string | null {
+    if (this.ctx.kind !== "design" || this.state.mode !== "build") return "Only in the level editor's build mode";
+    const outside = this.machine.parts.some((p) => {
+      const r = partBounds(p);
+      return r.x + r.w > w || r.y + r.h > h;
+    });
+    if (w < 4 || h < 4 || w > 40 || h > 30) return "Grids are 4x4 to 40x30";
+    if (outside) return "A part would fall outside the grid";
+    this.ed.resizeGrid({ w, h });
+    return null;
+  }
+
+  /** Design only: plays the given challenge (built from the sandbox) without recording results. */
+  playtest(def: ChallengeDef): void {
+    if (this.ctx.kind !== "design") return;
+    this.designMachine = structuredClone(this.machine);
+    this.enterChallenge(def, challengeMachine(def, []), true);
+  }
+
+  /** Leaves a playtest for the level editor's sandbox, as it was. */
+  backToDesign(): void {
+    if (this.ctx.kind === "challenge" && this.ctx.playtest) this.enterDesign(null);
+  }
+
+  /** Swaps the machine on screen and the rules for editing it. */
+  private swapMachine(machine: Machine, guard: EditGuard, tiers: Tiers): void {
+    this.ed = this.newEditor(machine, guard);
+    this.drag = null;
+    this.store.set({ tool: null, selected: -1, problem: null, notice: null });
+    this.view?.setTiers(tiers);
+    this.view?.setFixed?.(this.state.fixedCount);
+    this.view?.setHidden(-1);
+    this.view?.setHighlight(-1);
+    this.onMachineChanged();
+  }
+
+  /** Starts over with a fresh save, keeping settings. Returns the new save. */
+  resetProgress(): SaveData {
+    if (this.state.mode === "run") this.stopRun();
+    const fresh = newSave();
+    fresh.settings = { ...this.state.settings };
+    this.save = fresh;
+    const ws = fresh.workshops[this.workshop.id];
+    if (!ws) throw new Error(`Save has no progress for ${this.workshop.id}`);
+    this.ws = ws;
+    this.tiers = {};
+    this.enterBench();
+    this.store.set({ blueprints: 0, records: {}, screen: "title" });
+    return this.toSave();
   }
 
   // ------------------------------------------------------- machine codes
@@ -339,6 +632,7 @@ export class GameController {
    */
   importCode(code: string): string | null {
     if (this.state.mode !== "build") return "Return to build mode first";
+    if (this.ctx.kind === "challenge") return "Machine codes are for the Bench";
     let decoded;
     try {
       decoded = decodeMachine(code);
@@ -361,6 +655,7 @@ export class GameController {
 
   selectTool(part: PartId | null): void {
     if (this.state.mode !== "build") return;
+    if (part !== null && !this.tray.includes(part)) return;
     const keep = this.state.tool;
     const tool = part === null ? null : keep?.part === part ? keep : defaultTool(part);
     this.store.set({ tool, selected: -1, problem: null });
@@ -397,6 +692,7 @@ export class GameController {
     const x = Math.floor(cell.x);
     const y = Math.floor(cell.y);
     const hit = partAt(this.machine, cell.x, cell.y);
+    const fixed = hit >= 0 && hit < this.state.fixedCount;
     if (button === 2) {
       if (hit >= 0) this.remove(hit);
       else this.selectTool(null);
@@ -411,6 +707,10 @@ export class GameController {
       return;
     }
     this.select(hit);
+    if (fixed) {
+      this.store.set({ notice: `This ${partDef(this.machine.parts[hit]?.part ?? "ramp").name} is fixed in this challenge` });
+      return;
+    }
     if (hit >= 0) {
       const p = this.machine.parts[hit];
       if (p) this.drag = { index: hit, grabX: x - p.x, grabY: y - p.y, x: p.x, y: p.y, moved: false };
@@ -480,6 +780,10 @@ export class GameController {
     const i = this.state.selected;
     const p = this.machine.parts[i];
     if (!p) return;
+    if (i < this.state.fixedCount) {
+      this.store.set({ problem: "That part is fixed in this challenge", notice: null });
+      return;
+    }
     const problem = why(p) ?? this.editor.replace(i, change(p));
     this.store.set({ problem });
   }
@@ -490,6 +794,10 @@ export class GameController {
 
   private remove(index: number): void {
     if (this.state.mode !== "build") return;
+    if (index < this.state.fixedCount) {
+      this.store.set({ problem: "That part is fixed in this challenge", notice: null });
+      return;
+    }
     this.editor.remove(index);
     this.select(-1);
   }
@@ -556,16 +864,36 @@ export class GameController {
       return;
     }
     if (this.state.loading) return;
+    if (this.state.screen === "title" || this.state.screen === "challenges") return;
     const id = ++this.runId;
     this.drag = null;
     this.view?.setHidden(-1);
-    this.store.set({ mode: "run", loading: true, paused: false, selected: -1, problem: null, notice: null, runCoins: 0, runCombo: 0, tick: 0, marbles: 0 });
+    const ctx = this.ctx;
+    if (ctx.kind === "challenge") {
+      ctx.tracker = new ChallengeTracker(ctx.def, this.machine);
+      this.syncChallenge();
+    }
+    this.store.set({
+      mode: "run",
+      loading: true,
+      paused: false,
+      speed: this.state.settings.defaultSpeed,
+      selected: -1,
+      problem: null,
+      notice: null,
+      result: null,
+      runCoins: 0,
+      runCombo: 0,
+      tick: 0,
+      marbles: 0,
+    });
     this.view?.setHighlight(-1);
     this.view?.setGuides(false);
     this.refreshGhost();
     const sim = createSim(this.makeBackend);
     try {
-      await sim.load(this.machine, this.seed, { tiers: this.tiers });
+      // Challenges are scored at tier 1, so every player's numbers compare.
+      await sim.load(this.machine, this.seed, { tiers: this.ctx.kind === "bench" ? this.tiers : {} });
     } catch (e) {
       sim.dispose();
       if (id === this.runId) {
@@ -594,12 +922,76 @@ export class GameController {
     this.view?.setSnapshots(null, null);
     this.view?.clearPopups();
     this.view?.setGuides(true);
-    this.store.set({ mode: "build", loading: false, paused: false, tick: 0, marbles: 0 });
+    this.store.set({ mode: "build", loading: false, paused: false, tick: 0, marbles: 0, result: null });
+    if (this.ctx.kind === "challenge") {
+      this.ctx.tracker = null;
+      this.syncChallenge();
+    }
     this.refreshGhost();
   }
 
+  /** Mirrors the challenge run's progress into the HUD. */
+  private syncChallenge(): void {
+    const ctx = this.ctx;
+    const view = this.state.challenge;
+    if (ctx.kind !== "challenge" || !view) return;
+    const t = ctx.tracker;
+    const p = t ? t.progress() : { value: 0, goal: view.target };
+    this.store.set({ challenge: { ...view, value: p.value, target: p.goal, met: t?.met ?? false } });
+  }
+
+  /** Challenge only: plays the rest of the window instantly and shows the result. */
+  skipToResult(): void {
+    const ctx = this.ctx;
+    const sim = this.sim;
+    if (ctx.kind !== "challenge" || !ctx.tracker || !sim || this.state.result) return;
+    this.view?.clearPopups();
+    let tick = this.curr?.tick ?? 0;
+    while (tick < ctx.tracker.windowTicks) {
+      sim.step();
+      tick++;
+      const events = sim.drainEvents();
+      ctx.tracker.observe(events);
+    }
+    this.prev = null;
+    this.curr = sim.snapshot();
+    this.view?.setSnapshots(null, this.curr);
+    this.store.set({ tick: this.curr.tick, marbles: this.curr.marbles.length, runCoins: ctx.tracker.coins, runCombo: ctx.tracker.maxCombo });
+    this.finishChallenge();
+  }
+
+  /** The window has closed: score the run, record it and show the result. */
+  private finishChallenge(): void {
+    const ctx = this.ctx;
+    if (ctx.kind !== "challenge" || !ctx.tracker) return;
+    this.syncChallenge();
+    const player = playerParts(ctx.def, this.machine);
+    const result = ctx.tracker.result(player);
+    let rec: RecordedRun;
+    if (ctx.playtest) {
+      rec = recordRun(ctx.def, undefined, result, player);
+      rec.blueprints = 0;
+    } else {
+      rec = recordRun(ctx.def, this.save.challenges[ctx.def.id], result, player);
+      this.save.challenges[ctx.def.id] = rec.best;
+      this.save.currencies.blueprints += rec.blueprints;
+    }
+    this.store.set({
+      paused: true,
+      result: { ...result, challenge: ctx.def.id, blueprints: rec.blueprints, improved: rec.improved, best: rec.best, solution: structuredClone(player) },
+      blueprints: this.save.currencies.blueprints,
+      records: { ...this.save.challenges },
+    });
+  }
+
+  /** Closes the result and returns to build mode to try again. */
+  closeResult(): void {
+    if (this.state.mode === "run") this.stopRun();
+    this.store.set({ result: null });
+  }
+
   togglePause(): void {
-    if (this.state.mode === "run") this.store.set({ paused: !this.state.paused });
+    if (this.state.mode === "run" && !this.state.result) this.store.set({ paused: !this.state.paused });
   }
 
   setSpeed(speed: Speed): void {
@@ -608,7 +1000,7 @@ export class GameController {
 
   /** Advance exactly one tick (pauses first). */
   stepOnce(): void {
-    if (this.state.mode !== "run" || !this.sim) return;
+    if (this.state.mode !== "run" || !this.sim || this.state.result) return;
     this.store.set({ paused: true });
     this.runTicks(1);
   }
@@ -631,6 +1023,14 @@ export class GameController {
   private runTicks(n: number): void {
     const sim = this.sim;
     if (!sim) return;
+    const ctx = this.ctx;
+    const tracker = ctx.kind === "challenge" ? ctx.tracker : null;
+    if (tracker) {
+      // A challenge run stops exactly when its window closes.
+      if (this.state.result) return;
+      n = Math.min(n, tracker.windowTicks - (this.curr?.tick ?? 0));
+      if (n <= 0) return;
+    }
     for (let i = 0; i < n; i++) {
       // Only the last two ticks are needed for interpolation.
       if (i === n - 1) this.prev = n === 1 ? this.curr : sim.snapshot();
@@ -639,14 +1039,20 @@ export class GameController {
     this.curr = sim.snapshot();
     let earned = 0;
     let combo = 0;
-    for (const e of sim.drainEvents()) {
+    const events = sim.drainEvents();
+    for (const e of events) {
       if (e.type !== "payout") continue;
       earned += e.amount;
       combo = Math.max(combo, e.combo);
       this.view?.payout(e.part, e.amount, e.combo);
       this.audio?.payout(e.combo);
     }
-    this.ws = earn(this.ws, earned, combo, n);
+    // Only the Bench banks coins; challenge and sandbox payouts are for show and score.
+    if (ctx.kind === "bench") this.ws = earn(this.ws, earned, combo, n);
+    if (tracker) {
+      tracker.observe(events);
+      this.syncChallenge();
+    }
     this.view?.setSnapshots(this.prev, this.curr);
     this.store.set({
       runCoins: this.curr.coins,
@@ -658,6 +1064,7 @@ export class GameController {
       bestCombo: this.ws.bestCombo,
       runTicks: this.ws.runTicks,
     });
+    if (tracker && this.curr.tick >= tracker.windowTicks) this.finishChallenge();
   }
 
   // ------------------------------------------------------------- keyboard
@@ -668,6 +1075,18 @@ export class GameController {
     const st = this.state;
     if (st.celebrating) {
       if (k === "Escape" || k === "Enter" || k === " ") this.closeCompletion();
+      return true;
+    }
+    if (st.screen === "title") return false;
+    if (st.screen === "challenges") {
+      if (k !== "Escape") return false;
+      this.openBench();
+      return true;
+    }
+    if (st.result) {
+      if (k === "Escape" || k === "Enter" || k === " " || k === "b") this.closeResult();
+      else if (k === "n" && !st.challenge?.playtest) this.nextChallenge();
+      else return false;
       return true;
     }
     if (mods.ctrl) {

@@ -80,6 +80,7 @@ The loop has no way to earn that bypasses building, so a better machine is alway
 - **Build mode (paused).** Grid-snapped placement, rotate, drag, delete, undo/redo. The simulation does not run while editing. A ghost preview shows each part's path or arc.
 - **Run mode.** The machine drops marbles from its Source at a fixed rate. Marbles hit parts, trigger chain reactions, and end in Bins that pay out. Speed controls: 1x, 2x, 4x, plus a pause and step-one-tick button for debugging.
 - **Controls (M2).** Tray buttons or keys 1–3 pick a part; click places it (the tool stays selected, except the Source, which is one per machine). R rotates, F mirrors a ramp, [ and ] change ramp length, drag moves a placed part, right-click deletes, Delete removes the selected part, Esc drops the tool. Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes. Space starts a run from build mode and pauses or resumes in run mode; . steps one tick; 1–3 pick 1x/2x/4x while running; Esc returns to build. The ghost is verdigris when valid and signal red with the reason shown when not. Build mode draws the Source's drop line; arcs for launchers come with those parts.
+- **Menus (M4).** The web build opens on a title screen: enter the Garage, puzzle challenges (with the stars earned), settings, and a **Wishlist on Steam** link (a placeholder store search until the app id exists, M6). Settings: sound on/off, volume, the speed runs start at, show keyboard help, and Start over (erases progress after a second click; settings stay). The Bench HUD adds a menu button, **Challenges** (with the blueprint count) and settings. Challenges: the list shows each challenge's target, tray and stars; inside one the HUD shows the target, progress, seconds left and best stars, the tray shows copies left, and the run bar has **Skip to result** and **Clear**. The result screen shows the stars, each metric against its threshold, blueprints earned and the histograms, with Improve it, Next challenge (N) and Challenge list. Esc leaves the list for the Bench.
 - **Controls (M3).** The Garage tray has all eight parts on keys 1–8, each showing the price of the next copy and a tier button (pips plus the next tier's price). F mirrors ramps, splitters, domino rows and seesaws; P cycles a splitter's pattern; R does nothing on parts that only work upright (Bumper, Splitter, Domino Row, Seesaw) and says so. The ghost also turns red with "Needs N coins" when the player can't pay. The bottom bar adds **+2 cols** (grid expansion, with its price) and **Code** (export the machine code, or paste one to import). The HUD shows coins, the run's best combo, and the Grand Contraption delivery bar with a **Deliver** button. Payouts land in the coin balance as they happen, not when the run stops.
 - **Payout feedback.** Each payout pops as floating coin numbers at the bin. Combos (one marble triggering 3+ payouts) get escalating sound pitch and particle bursts.
 
@@ -226,6 +227,16 @@ A huge, pre-built machine spanning all five workshop themes with gaps the player
 
 After a solve, show three histograms of all players' results with the player's mark on each. Data comes from Steam leaderboards (one leaderboard per metric per challenge), so no custom server is needed at launch.
 
+### As built (M4)
+
+- **Running a challenge.** The machine is the fixed parts followed by the player's. Every run uses tier 1 parts (so scores compare across players, whatever tiers they own on the Bench) and `RUN_SEED`, and lasts exactly `windowTicks`; payouts after the window never count. Parts are free in a challenge; the tray is the only limit, and fixed parts can't be moved, deleted or reshaped (the renderer bolts them down with brass rivets). A run can play out live at 1x/2x/4x or **Skip to result**, which steps the rest of the window instantly and gives the identical result. Challenge payouts never reach the Bench's coins.
+- **Metrics.** Output = coins earned in the window. Parts = the placed parts priced like the Bench (`base × 1.15^n` per copy), fixed parts excluded. Footprint = cells in the bounding box of the placed parts (0 with none).
+- **Stars.** One for meeting the target; then one for Parts ≤ `partsCostMax` and one for Footprint ≤ `footprintMax`, each only on a run that meets the target. `rewards.blueprints[i]` pays for star i+1 the first time it is earned, so replaying a solved challenge pays nothing new. Blueprints have nothing to buy in the demo (Garage parts need none); Clockworks parts will (M5).
+- **Records.** The save keeps, per challenge, the best stars, the best Output, Parts and Footprint among runs that met the target (each its own best), the solution that set the best stars, and a draft of the player's parts when they last left, restored on return.
+- **The 8 Garage challenges** (`data/challenges/garage-01..08.json`), each introducing one part, then two that combine them: Downhill (Ramp, coins), Gather Round (Funnel, coins), Every Bin Counts (Splitter, all bins), Bounce House (Bumper, combo 3), Toppling (Domino Row, combo 6), Take Turns (Seesaw, all bins), Rush Hour (coins 100), Chain Reaction (combo 12). Every one has a reference solution in `packages/core/test/challenges/solutions.json` that the tests replay for three stars; the star thresholds are those solutions' Parts and Footprint, and an empty tray never meets a target.
+- **Histograms.** The result screen shows Output, Parts and Footprint histograms with the player's mark and "better than N%". Until Steam leaderboards arrive (M6, behind the same `ScoreSource` interface in `core/src/challenge/scores.ts`) the crowd is placeholder data: seeded per challenge and metric, scaled from its target and star thresholds, so it never changes between visits.
+- **Level editor (dev only).** `npm run dev`, then `/editor.html`: the game's build tools in a sandbox (every Garage part, free, any grid size) where every placed part becomes the challenge's fixed layout, next to a form for the id, title, note, target, window, tray, star thresholds and rewards. Playtest runs it as a real challenge without recording anything; a solve can set the star thresholds. Save writes `data/challenges/<id>.json` through a dev-server endpoint (`tools/level-editor/src/vite-plugin.ts`) in the committed layout, and the playtest solve into the reference solutions; a new id also needs an import in `core/src/challenge/catalog.ts`. The production build has neither the page nor the endpoint.
+
 ### Verification
 
 Scores are only trustworthy because the simulation is deterministic. Each leaderboard upload attaches the solution (a compact machine encoding, see data schemas) as UGC/attachment data, so any client can replay it and confirm the score. A score that fails replay is ignored client-side.
@@ -309,6 +320,7 @@ rube/
         edit/                # build-mode commands: placement checks, MachineEditor (undo/redo)
         parts/               # one file per part behavior (ramp.ts, bin.ts, ...)
         economy/             # costs, payouts, combos, patents, offline
+        challenge/           # challenge files, targets, stars, records, score histograms
         persistence/         # save format, migrations, machine codec
         rng.ts               # seeded PRNG
         types.ts
@@ -325,7 +337,7 @@ rube/
   tools/
     balance-sim/             # headless scripted-player pacing check
     perf/                    # headless 2,000-marble tick benchmark (npm run perf)
-    level-editor/            # dev-only in-game editor mode
+    level-editor/            # dev-only level editor (/editor.html) that saves challenge JSON
 ```
 
 ### Core types
@@ -424,23 +436,28 @@ interface PhysicsBackend {
 
 ### Challenge file example
 
+As built (M4), `data/challenges/garage-03.json`:
+
 ```json
 {
   "id": "garage-03",
   "workshop": 1,
   "title": "Every Bin Counts",
+  "note": "A fair machine feeds every mouth at the table. — Lady H. Fairweather",
   "grid": { "w": 12, "h": 10 },
   "fixed": [
-    { "part": "source", "x": 1, "y": 0, "rot": 0 },
-    { "part": "bin", "x": 2, "y": 9, "rot": 0 },
-    { "part": "bin", "x": 9, "y": 9, "rot": 0 }
+    {"part": "source", "x": 5, "y": 0, "rot": 0},
+    {"part": "bin", "x": 2, "y": 9, "rot": 0},
+    {"part": "bin", "x": 8, "y": 9, "rot": 0}
   ],
-  "tray": { "ramp": 4, "splitter": 1, "bumper": 2 },
+  "tray": { "splitter": 1, "ramp": 2 },
   "target": { "type": "allBinsHit", "windowTicks": 1800 },
-  "stars": { "partsCostMax": 60, "footprintMax": 40 },
+  "stars": { "partsCostMax": 40, "footprintMax": 1 },
   "rewards": { "blueprints": [1, 1, 1] }
 }
 ```
+
+`target` is one of `{ "type": "coinsInWindow", "coins", "windowTicks" }`, `{ "type": "allBinsHit", "windowTicks" }` (every Bin in the machine, fixed or placed, pays at least once) or `{ "type": "comboAtLeast", "combo", "windowTicks" }`. `fixed` must include exactly one Source; `tray` gives the most copies of each part the player may place; `note` is an optional handwritten line. `parseChallengeDef` (`core/src/challenge/challenge.ts`) refuses a file that breaks any of this, with the reason.
 
 ### Save format
 
@@ -449,6 +466,7 @@ interface PhysicsBackend {
 - Web: IndexedDB. Desktop: local file plus Steam Cloud.
 - Machine codes: `RUBE1:` + base64url(deflate(JSON)). Version prefix allows format changes.
 - **As built (M3).** Core owns the format (`persistence/save.ts`, `migrations.ts`, `codec.ts`); storage is outside core (`packages/app-web/src/save-store.ts`, one IndexedDB document). `SaveData` is `{ saveVersion, currencies: { blueprints, patents }, unlocks, tiers, patents, current, workshops: { <id>: { coins, delivered, expansions, machine, earned, bestCombo, runTicks, completed } }, challenges, productionLines, settings: { sound, volume }, lastSeenAt }`; coins are per workshop because they reset per workshop. `readSave` runs migrations (`MIGRATIONS[i]` upgrades version i+1 to i+2; a save from a newer build is refused, never overwritten) and then repairs any damaged field to its default rather than failing. The web game saves at most every 2 s while things change, and immediately when the tab hides or closes. Machine code JSON is compact: `{ "g": [w, h], "p": [[part, x, y, rot, config?], …], "t": { part: tier } }`, deflated with fflate (identical bytes everywhere, so a machine always gets the same code). Tiers ride along so a pasted code replays to the same RunResult; every run uses `RUN_SEED` (1). Importing a code replaces the machine as one undoable edit, pays for its parts, and refuses machines wider than the player's Bench.
+- **As built (M4).** Still save format 1: the new fields are additive and `readSave` fills them in. `challenges` is `{ <id>: { stars, output, parts, footprint, solution?, draft? } }` (records for unknown ids, bad numbers and malformed parts are dropped or repaired), and `settings` is `{ sound, volume, defaultSpeed, showHelp }`. Blueprints from challenges land in `currencies.blueprints`.
 
 ## Build plan for Claude Code
 
@@ -509,6 +527,8 @@ Build the challenge system from data/challenges/*.json: fixed parts, limited tra
 ```
 
 Done when: the web build runs from a static folder and a new player can finish the Garage and all 8 challenges. This is the itch.io demo.
+
+Built as: the challenge system in `core/src/challenge/` (see "Scoring and sharing", As built (M4)), the eight challenge files, challenge mode in the `GameController` (a challenge is a second context beside the Bench, with its own editor rules and a scored run), the title screen, settings, challenge list and results in `@rube/ui`, and the level editor in `tools/level-editor` (served by `npm run dev` at `/editor.html`). `npm run e2e` now serves the production build from a plain static file server under a sub-path (as itch.io does), checks the title screen, settings and Steam link, solves challenge 1 with the mouse and the other seven through the same commands, and checks stars and blueprints survive a reload. To ship the demo, zip `packages/app-web/dist/` (after `npm run build`) and upload it to itch.io as an HTML game.
 
 ### M5. Workshops 2–3 and balance tooling
 

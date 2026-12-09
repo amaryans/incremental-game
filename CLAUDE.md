@@ -50,6 +50,7 @@ packages/
     src/edit/                build-mode commands: placement checks, MachineEditor (undo/redo)
     src/parts/               one file per part behavior
     src/economy/             costs, payouts, combos, patents, offline
+    src/challenge/           challenge files, targets, stars, records, score histograms
     src/persistence/         save format, migrations, machine codec
     src/rng.ts, src/types.ts
     test/golden/             saved machines + expected results
@@ -58,7 +59,7 @@ packages/
   app-web/       browser entry (Vite)
   app-desktop/   Electron main + preload + Steam adapter
 data/            parts/, workshops/, challenges/ JSON (all tuning lives here)
-tools/           balance-sim/, level-editor/, perf/
+tools/           balance-sim/, level-editor/ (dev-only, /editor.html), perf/
 assets/          sprites + manifest.json (schema: packages/render/src/manifest.ts)
 ```
 
@@ -97,11 +98,14 @@ Node 22.12+ (see `.nvmrc`), npm workspaces. Run from the repo root.
 | `npm run dev` | Vite dev server for `packages/app-web` |
 | `npm run check` | lint + typecheck + test, run before every commit |
 | `npm run perf` | Headless 2,000-marble tick benchmark; fails over the p95 budget in `tools/perf/budget.json` |
-| `npm run e2e` | Browser smoke test (Playwright): build Source → Ramp → Bin, run, see coins, export a code, reload and keep the save. Needs `npm run build` first |
+| `npm run e2e` | Browser smoke test (Playwright) on the production build from a static folder: title screen and settings, build Source → Ramp → Bin, run, see coins, export a code, reload and keep the save, solve all 8 challenges for 3 stars. Needs `npm run build` first |
 | `npm run balance:garage` | Scripted-player Garage pacing estimate (rerun after changing prices in `data/`) |
 
 The dev machine viewer (paste a machine code or pick a golden replay, watch it run, compare hashes) is at
-`/viewer.html` under `npm run dev`; it is not in the production build.
+`/viewer.html` under `npm run dev`, and the level editor (build a challenge's fixed layout, playtest, save
+`data/challenges/<id>.json`) at `/editor.html`; neither is in the production build. Every challenge needs a
+3-star reference solution in `packages/core/test/challenges/solutions.json` (the editor saves its playtest
+solve there) and an import in `core/src/challenge/catalog.ts`.
 
 Tests live in `packages/*/test/**/*.test.ts` (or next to source as `*.test.ts`) and
 `test/` at the root.

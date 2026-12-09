@@ -1,0 +1,15 @@
+{
+  "id": "garage-07",
+  "workshop": 1,
+  "title": "Rush Hour",
+  "note": "The Contraption is hungry. Feed it faster. — M. Okonkwo",
+  "grid": { "w": 12, "h": 12 },
+  "fixed": [
+    {"part": "source", "x": 5, "y": 0, "rot": 0},
+    {"part": "bin", "x": 5, "y": 10, "rot": 0}
+  ],
+  "tray": { "bumper": 3, "funnel": 1, "ramp": 2 },
+  "target": { "type": "coinsInWindow", "coins": 100, "windowTicks": 1800 },
+  "stars": { "partsCostMax": 102, "footprintMax": 30 },
+  "rewards": { "blueprints": [1, 1, 1] }
+}

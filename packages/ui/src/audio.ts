@@ -75,5 +75,8 @@ export function createHowlerAudio(volume = 0.6, gapMs = 45): GameAudio {
       enabled = on;
       Howler.mute(!on);
     },
+    setVolume(v) {
+      clink.volume(Math.max(0, Math.min(1, v)));
+    },
   };
 }
