@@ -1,0 +1,8 @@
+{
+  "comment": "Sim tick budget for the 2,000-marble fixture, in milliseconds. See tools/perf/README.md for how these numbers were chosen.",
+  "warmupTicks": 1200,
+  "measureTicks": 300,
+  "minActiveMarbles": 1900,
+  "p95Ms": 16,
+  "retries": 1
+}

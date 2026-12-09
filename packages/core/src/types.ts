@@ -70,6 +70,11 @@ export type SimEvent =
 export interface LoadOptions {
   /** Owned tier per part type; tiers apply to every copy. Default tier 1. */
   tiers?: Partial<Record<PartId, Tier>>;
+  /**
+   * Most Marble Sources allowed. The game rule is one per machine (default 1);
+   * benchmarks and test rigs raise it to load many marbles quickly.
+   */
+  maxSources?: number;
 }
 
 /** The core's public API: everything else talks through this. */

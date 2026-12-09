@@ -1,0 +1,225 @@
+import { describe, expect, it } from "vitest";
+import { RapierBackend } from "@rube/core";
+import type { Machine, PlacedPart, Snapshot } from "@rube/core";
+import { GameController } from "../src/controller/GameController.js";
+import type { GameView } from "../src/controller/GameController.js";
+
+class FakeView implements GameView {
+  machine: Machine | null = null;
+  ghost: { part: PlacedPart; valid: boolean } | null = null;
+  highlight = -1;
+  hidden = -1;
+  guides = false;
+  curr: Snapshot | null = null;
+  payouts: [number, number][] = [];
+  frames = 0;
+  setMachine(m: Machine) {
+    this.machine = m;
+  }
+  setGhost(g: { part: PlacedPart; valid: boolean } | null) {
+    this.ghost = g;
+  }
+  setHighlight(i: number) {
+    this.highlight = i;
+  }
+  setHidden(i: number) {
+    this.hidden = i;
+  }
+  setGuides(on: boolean) {
+    this.guides = on;
+  }
+  setSnapshots(_p: Snapshot | null, c: Snapshot | null) {
+    this.curr = c;
+  }
+  payout(part: number, amount: number) {
+    this.payouts.push([part, amount]);
+  }
+  clearPopups() {}
+  render() {
+    this.frames++;
+  }
+}
+
+function setup() {
+  const game = new GameController({
+    machine: { version: 1, grid: { w: 16, h: 12 }, parts: [] },
+    tray: ["source", "ramp", "bin"],
+    makeBackend: () => new RapierBackend(),
+  });
+  const view = new FakeView();
+  game.attach(view);
+  return { game, view };
+}
+
+/** Click a cell centre, as the pointer would. */
+const at = (x: number, y: number) => ({ x: x + 0.5, y: y + 0.5 });
+const click = (game: GameController, x: number, y: number, button: 0 | 2 = 0) => {
+  game.press(at(x, y), button);
+  game.release(at(x, y));
+};
+
+describe("GameController: the M2 'done when' path", () => {
+  it("builds Source -> Ramp -> Bin with tray clicks and keys, runs it, and coins tick up", async () => {
+    const { game, view } = setup();
+    game.key("1"); // Source
+    click(game, 1, 0);
+    expect(game.state.tool).toBeNull(); // one Source per machine
+    game.key("2"); // Ramp, default length 2
+    game.key("]"); // length 3
+    click(game, 1, 2);
+    game.key("3"); // Bin
+    click(game, 5, 4);
+    expect(view.machine?.parts).toEqual([
+      { part: "source", x: 1, y: 0, rot: 0 },
+      { part: "ramp", x: 1, y: 2, rot: 0, config: { length: 3, flip: 0 } },
+      { part: "bin", x: 5, y: 4, rot: 0 },
+    ]);
+
+    await game.toggleRun();
+    expect(game.state.mode).toBe("run");
+    for (let i = 0; i < 60 * 5; i++) game.frame(1 / 60); // 5 s of frames at 1x
+    expect(game.state.runCoins).toBeGreaterThanOrEqual(3);
+    expect(view.payouts.length).toBe(game.state.runCoins);
+    expect(view.payouts.every(([part]) => part === 2)).toBe(true);
+    expect(game.state.tick).toBe(300);
+
+    await game.toggleRun(); // back to build, coins banked
+    expect(game.state.mode).toBe("build");
+    expect(game.state.bank).toBeGreaterThanOrEqual(3);
+    expect(view.curr).toBeNull();
+  });
+});
+
+describe("GameController: build mode", () => {
+  it("shows a ghost that turns invalid over another part, and explains why", () => {
+    const { game, view } = setup();
+    click(game, 0, 0); // nothing selected: no-op
+    game.selectTool("bin");
+    game.hoverAt(at(4, 4));
+    expect(view.ghost).toEqual({ part: { part: "bin", x: 4, y: 4, rot: 0 }, valid: true });
+    click(game, 4, 4);
+    game.hoverAt(at(4, 4));
+    expect(view.ghost?.valid).toBe(false);
+    expect(game.state.problem).toMatch(/overlaps/i);
+    click(game, 4, 4); // refused
+    expect(game.machine.parts).toHaveLength(1);
+  });
+
+  it("rotates and flips the tool before placing", () => {
+    const { game } = setup();
+    game.selectTool("ramp");
+    game.key("r");
+    game.key("f");
+    click(game, 3, 3);
+    expect(game.machine.parts[0]).toEqual({ part: "ramp", x: 3, y: 3, rot: 1, config: { length: 2, flip: 1 } });
+  });
+
+  it("selects, drags, rotates and deletes placed parts; right-click deletes", () => {
+    const { game, view } = setup();
+    game.selectTool("ramp");
+    click(game, 2, 2);
+    game.selectTool("bin");
+    click(game, 8, 8);
+    game.key("Escape");
+
+    // Drag the ramp by its second cell to a new spot.
+    game.press(at(3, 2), 0);
+    expect(game.state.selected).toBe(0);
+    game.hoverAt(at(6, 5));
+    expect(view.hidden).toBe(0);
+    expect(view.ghost).toMatchObject({ part: { x: 5, y: 5 }, valid: true });
+    game.release(at(6, 5));
+    expect(game.machine.parts[0]).toMatchObject({ x: 5, y: 5 });
+    expect(view.hidden).toBe(-1);
+
+    // Dragging onto the bin is refused and snaps back.
+    game.press(at(5, 5), 0);
+    game.hoverAt(at(8, 8));
+    expect(view.ghost?.valid).toBe(false);
+    game.release(at(8, 8));
+    expect(game.machine.parts[0]).toMatchObject({ x: 5, y: 5 });
+
+    game.key("r"); // selected ramp turns into a 1x2 chute
+    expect(game.machine.parts[0]).toMatchObject({ rot: 1 });
+    click(game, 8, 8, 2); // right-click the bin
+    expect(game.machine.parts.map((p) => p.part)).toEqual(["ramp"]);
+    game.press(at(5, 5), 0);
+    game.release(at(5, 5));
+    game.key("Delete");
+    expect(game.machine.parts).toEqual([]);
+  });
+
+  it("undoes and redoes with Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z", () => {
+    const { game } = setup();
+    game.selectTool("bin");
+    click(game, 1, 1);
+    click(game, 2, 1);
+    game.key("z", { ctrl: true });
+    expect(game.machine.parts).toHaveLength(1);
+    game.key("z", { ctrl: true });
+    expect(game.machine.parts).toHaveLength(0);
+    expect(game.state.canUndo).toBe(false);
+    game.key("y", { ctrl: true });
+    game.key("Z", { ctrl: true, shift: true });
+    expect(game.machine.parts).toHaveLength(2);
+    expect(game.state.canRedo).toBe(false);
+  });
+
+  it("ignores edits while running", async () => {
+    const { game } = setup();
+    game.selectTool("source");
+    click(game, 1, 0);
+    await game.toggleRun();
+    game.selectTool("bin");
+    click(game, 4, 4);
+    game.key("z", { ctrl: true });
+    expect(game.machine.parts).toHaveLength(1);
+    expect(game.state.canUndo).toBe(true);
+    await game.toggleRun();
+  });
+});
+
+describe("GameController: run mode", () => {
+  async function running() {
+    const s = setup();
+    s.game.selectTool("source");
+    click(s.game, 1, 0);
+    await s.game.toggleRun();
+    return s;
+  }
+
+  it("runs 1x / 2x / 4x ticks per 60 Hz frame", async () => {
+    const { game } = await running();
+    game.frame(1 / 60);
+    expect(game.state.tick).toBe(1);
+    game.key("2");
+    game.frame(1 / 60);
+    expect(game.state.tick).toBe(3);
+    game.key("3");
+    game.frame(1 / 60);
+    expect(game.state.tick).toBe(7);
+  });
+
+  it("pauses, and steps exactly one tick at a time", async () => {
+    const { game } = await running();
+    game.key(" ");
+    expect(game.state.paused).toBe(true);
+    game.frame(1);
+    expect(game.state.tick).toBe(0);
+    game.key(".");
+    game.key(".");
+    expect(game.state.tick).toBe(2);
+    game.key(" ");
+    game.frame(1 / 60);
+    expect(game.state.tick).toBe(3);
+  });
+
+  it("starts a run with Space and returns to build with Escape", async () => {
+    const { game } = setup();
+    game.key(" ");
+    expect(game.state.mode).toBe("run");
+    await new Promise((r) => setTimeout(r, 50));
+    game.key("Escape");
+    expect(game.state.mode).toBe("build");
+  });
+});

@@ -11,6 +11,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@rube/core": "0.0.0"
+    "@rube/core": "0.0.0",
+    "@rube/render": "0.0.0",
+    "@rube/ui": "0.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
