@@ -6,6 +6,7 @@
   "baseCost": 60,
   "tierCostBase": 200,
   "blueprintRequired": false,
+  "scoring": {"per": "domino", "about": "Each domino that falls pays into the combo of the marble that started the row; the last one triggers the part next to it."},
   "stats": {
     "thickness": 0.1,
     "height": 0.96,

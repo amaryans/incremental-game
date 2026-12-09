@@ -6,6 +6,7 @@
   "baseCost": 80,
   "tierCostBase": 150,
   "blueprintRequired": false,
+  "scoring": {"about": "Pays nothing. Tips under a marble and launches it."},
   "stats": {
     "pivotY": 1.25,
     "plankHalfLength": 1.4,

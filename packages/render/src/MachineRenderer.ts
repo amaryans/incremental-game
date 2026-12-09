@@ -24,7 +24,7 @@ export interface RendererOptions {
 }
 
 interface Popup {
-  text: Text;
+  view: Container;
   age: number;
 }
 
@@ -44,6 +44,11 @@ interface AnimatedLayer {
 
 const POPUP_SECONDS = 0.9;
 const MAX_POPUPS = 80;
+/** Coins and multipliers on popups: whole numbers bare, quarters to two places ("1.25", "1.5"). */
+export function popupNumber(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, "");
+}
+
 const MARBLE_RADIUS = partDef("source").stats["marbleRadius"] ?? 0.2;
 
 export class MachineRenderer {
@@ -193,32 +198,51 @@ export class MachineRenderer {
   }
 
   /**
-   * Floating coin number at a part (render-only juice). Combos (one marble's
-   * chain of payouts) show their step and grow with it.
+   * Floating coin number at a part (render-only juice). The big number is the
+   * coins this payout made; from the second payout of a marble's chain a tag
+   * under it names the combo step and the multiplier it applied, so a Bin
+   * after a Bumper reads "+1.25 / combo 2 · ×1.25", not a Bin bonus.
    */
-  payout(partIndex: number, amount: number, combo = 1): void {
+  payout(partIndex: number, amount: number, combo = 1, multiplier = 1): void {
     const p = this.machine.parts[partIndex];
     if (!p) return;
-    if (this.popups.length >= MAX_POPUPS) this.popups.shift()?.text.destroy();
+    if (this.popups.length >= MAX_POPUPS) this.popups.shift()?.view.destroy({ children: true });
     const b = partBounds(p);
-    const shown = Number.isInteger(amount) ? String(amount) : amount.toFixed(2).replace(/0$/, "");
     const big = Math.min(1.8, 1 + (combo - 1) * 0.08);
-    const text = new Text({
-      text: combo >= 2 ? `+${shown} ×${combo}` : `+${shown}`,
+    const size = Math.max(12, Math.round(this.layout.cell * 0.45 * big));
+    const hot = combo >= 3;
+    const view = new Container();
+    const coins = new Text({
+      text: `+${popupNumber(amount)}`,
       style: {
-        fill: combo >= 3 ? PALETTE.parchment : PALETTE.gold,
+        fill: hot ? PALETTE.parchment : PALETTE.gold,
         fontFamily: "Georgia, serif",
         fontWeight: "bold",
-        fontSize: Math.max(12, Math.round(this.layout.cell * 0.45 * big)),
-        stroke: { color: combo >= 3 ? PALETTE.copper : PALETTE.soot, width: 3 },
+        fontSize: size,
+        stroke: { color: hot ? PALETTE.copper : PALETTE.soot, width: 3 },
       },
     });
-    text.anchor.set(0.5, 1);
+    coins.anchor.set(0.5, 1);
+    view.addChild(coins);
+    if (combo >= 2) {
+      const tag = new Text({
+        text: `combo ${combo} · ×${popupNumber(multiplier)}`,
+        style: {
+          fill: PALETTE.parchment,
+          fontFamily: "Georgia, serif",
+          fontWeight: "bold",
+          fontSize: Math.max(10, Math.round(size * 0.5)),
+          stroke: { color: PALETTE.verdigris, width: 3 },
+        },
+      });
+      tag.anchor.set(0.5, 0);
+      view.addChild(tag);
+    }
     // Fan out a combo's popups so a fast chain (a domino row) stays readable.
     const fan = combo >= 2 ? (((combo - 1) % 5) - 2) * 0.45 : 0;
-    text.position.set((b.x + b.w / 2 + fan) * this.layout.cell, b.y * this.layout.cell);
-    this.popupLayer.addChild(text);
-    this.popups.push({ text, age: 0 });
+    view.position.set((b.x + b.w / 2 + fan) * this.layout.cell, b.y * this.layout.cell);
+    this.popupLayer.addChild(view);
+    this.popups.push({ view, age: 0 });
   }
 
   /**
@@ -262,12 +286,12 @@ export class MachineRenderer {
       p.age += dt;
       const k = p.age / POPUP_SECONDS;
       if (k >= 1) {
-        p.text.destroy();
+        p.view.destroy({ children: true });
         this.popups.splice(i, 1);
         continue;
       }
-      p.text.y -= dt * cell * 1.2;
-      p.text.alpha = 1 - k * k;
+      p.view.y -= dt * cell * 1.2;
+      p.view.alpha = 1 - k * k;
     }
   }
 
@@ -284,7 +308,7 @@ export class MachineRenderer {
   }
 
   clearPopups(): void {
-    for (const p of this.popups) p.text.destroy();
+    for (const p of this.popups) p.view.destroy({ children: true });
     this.popups.length = 0;
   }
 

@@ -6,6 +6,7 @@
   "baseCost": 10,
   "tierCostBase": 150,
   "blueprintRequired": false,
+  "scoring": {"per": "marble", "about": "Pays when a marble lands in it, then removes the marble, which ends that marble's combo."},
   "stats": {
     "wallThickness": 0.08,
     "wallTop": 0.1,

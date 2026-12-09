@@ -23,6 +23,18 @@ export interface PartDef {
   /** Tuning values that do not change with tier (geometry, friction, ...). */
   stats: Record<string, number>;
   blueprintRequired: boolean;
+  /** How the part earns coins, for the player (docs/SPEC.md, "Payout rule"). */
+  scoring: PartScoringDef;
+}
+
+/** What a payout is counted per: a marble caught, a hit, a falling domino. */
+export type PayoutUnit = "marble" | "hit" | "domino";
+
+export interface PartScoringDef {
+  /** Set on parts that pay (their tiers carry `payout`); absent on parts that pay nothing. */
+  per?: PayoutUnit;
+  /** One or two plain sentences on what the part does for the score. */
+  about: string;
 }
 
 export interface PlacedPart {

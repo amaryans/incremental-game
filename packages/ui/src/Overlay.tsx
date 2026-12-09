@@ -3,8 +3,8 @@
 // reads its store. The canvas underneath belongs to the renderer.
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { partDef } from "@rube/core";
-import type { PartId } from "@rube/core";
+import { PART_DEFS, SIM_CONFIG, comboMultiplier, comboRule, partDef, partScoring, payoutLabel } from "@rube/core";
+import type { PartId, PartTally, Tier } from "@rube/core";
 import { SPEEDS } from "./controller/GameController.js";
 import type { GameController } from "./controller/GameController.js";
 import { useStore } from "./store.js";
@@ -14,6 +14,10 @@ import { ChallengeHud, ChallengeList, ResultDialog, SettingsDialog, TitleScreen 
 const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 /** Whole coins in hand (combo payouts can leave fractions, which still count toward the next coin). */
 const coinsText = (n: number) => fmt.format(Math.floor(n + 1e-9));
+
+/** Coin amounts in the breakdown: whole coins bare, combo quarters to one or two places. */
+const fmt2 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const multText = (combo: number) => `×${fmt2.format(comboMultiplier(combo, SIM_CONFIG.combo))}`;
 
 function Coin() {
   return <span className="rube-coin" />;
@@ -38,7 +42,11 @@ function Hud({ game, openSettings }: { game: GameController; openSettings: () =>
           <span className="rube-stat" data-testid="run-coins">
             this run +{coinsText(s.runCoins)}
           </span>
-          {s.runCombo >= 2 && <span className="rube-stat rube-combo">best combo ×{s.runCombo}</span>}
+          {s.runCombo >= 2 && (
+            <span className="rube-stat rube-combo" title="Longest chain of payouts one marble made this run, and the multiplier its last payout got">
+              best combo {s.runCombo} · {multText(s.runCombo)}
+            </span>
+          )}
           <span className="rube-stat">{seconds} s</span>
           <span className="rube-stat">{fmt.format(s.marbles)} marbles</span>
         </>
@@ -122,6 +130,11 @@ function Tray({ game }: { game: GameController }) {
   const showHelp = useStore(game.store, (s) => s.settings.showHelp);
   const building = mode === "build";
   const bench = screen === "bench";
+  const runTally = useStore(game.store, (s) => s.runTally);
+  const [hover, setHover] = useState<PartId | null>(null);
+  // Challenges always run at tier 1, so show tier 1 payouts there.
+  const tierOf = (id: PartId): Tier => (bench ? (tiers[id] ?? 1) : 1);
+  const focus = hover ?? (building ? (tool?.part ?? null) : null);
   return (
     <div className="rube-panel rube-tray">
       <h2>Parts</h2>
@@ -134,7 +147,7 @@ function Tray({ game }: { game: GameController }) {
         const disabled = !building || (id === "source" && hasSource) || count === 0;
         const price = count !== null ? `${count} left` : cost === 0 ? "free" : `${cost} coins`;
         return (
-          <div key={id}>
+          <div key={id} onMouseEnter={() => setHover(id)} onMouseLeave={() => setHover((h) => (h === id ? null : h))}>
             <div className="rube-row">
               <button
                 className={`rube-item${active ? " active" : ""}${bench && cost > coins ? " poor" : ""}`}
@@ -147,6 +160,9 @@ function Tray({ game }: { game: GameController }) {
                 <span className="label">
                   <span className="name">{partDef(id).name}</span>
                   <span className="cost">{price}</span>
+                  <span className={`pays${partScoring(id).per ? "" : " none"}`} data-testid={`pays-${id}`}>
+                    {payoutLabel(id, tierOf(id))}
+                  </span>
                 </span>
                 <span className="key">{i + 1}</span>
               </button>
@@ -178,6 +194,13 @@ function Tray({ game }: { game: GameController }) {
           redo
         </button>
       </div>
+      {focus ? (
+        <PartInfo id={focus} tier={tierOf(focus)} showTier={bench} />
+      ) : (
+        <>
+          {mode === "run" || runTally.length > 0 ? <RunTally tally={runTally} live={mode === "run"} /> : <ScoreGuide />}
+        </>
+      )}
       {screen === "challenge" && (
         <p className="rube-help-note">Challenges run at tier 1 and parts are free; only the tray limits you. Bolted parts are fixed.</p>
       )}
@@ -188,6 +211,111 @@ function Tray({ game }: { game: GameController }) {
         <br />
         <kbd>Ctrl+Z</kbd> undo · <kbd>Ctrl+Y</kbd> redo · <kbd>Space</kbd> run · <kbd>.</kbd> step
       </div>}
+    </div>
+  );
+}
+
+/** What one part pays, per tier, and what it does for the score. */
+function PartInfo({ id, tier, showTier }: { id: PartId; tier: Tier; showTier: boolean }) {
+  const s = partScoring(id);
+  return (
+    <div className="rube-info" data-testid="part-info">
+      <h3>{partDef(id).name}</h3>
+      {s.payouts && s.per ? (
+        <p className="rube-info-pay">
+          Pays <b>+{s.payouts[tier - 1]}</b> per {s.per}
+          {showTier && (
+            <span className="rube-info-tiers">
+              {" "}
+              (tiers{" "}
+              {s.payouts.map((v, i) => (
+                <span key={i} className={i + 1 === tier ? "on" : ""}>
+                  {i > 0 ? " / " : ""}
+                  {v}
+                </span>
+              ))}
+              )
+            </span>
+          )}
+          , × marble value × combo.
+        </p>
+      ) : (
+        <p className="rube-info-pay none">Pays no coins.</p>
+      )}
+      <p>{s.about}</p>
+    </div>
+  );
+}
+
+/** The payout rule in a few lines, with the numbers from data. Lists every part, fixed ones included. */
+function ScoreGuide() {
+  const rule = comboRule();
+  const names = (pays: boolean) =>
+    [...PART_DEFS.keys()]
+      .filter((id) => id !== "source" && (partScoring(id).per !== null) === pays)
+      .map((id) => partDef(id).name)
+      .join(", ");
+  const paying = names(true);
+  const steering = names(false);
+  return (
+    <div className="rube-info" data-testid="score-guide">
+      <h3>How coins work</h3>
+      <p className="rube-formula">payout × marble value × combo</p>
+      {paying && (
+        <p>
+          <b>Pay:</b> {paying}.
+        </p>
+      )}
+      {steering && (
+        <p>
+          <b>No coins:</b> {steering}. They steer marbles to the parts that pay.
+        </p>
+      )}
+      <p>
+        <b>Combo:</b> each payout one marble makes within {fmt2.format(rule.windowSeconds)} s of its last adds ×{fmt2.format(rule.stepBonus)}, up to ×
+        {fmt2.format(rule.maxMultiplier)}. A Bin ends the marble, so put it last.
+      </p>
+    </div>
+  );
+}
+
+/** Where this run's (or the last run's) coins came from. */
+function RunTally({ tally, live }: { tally: PartTally[]; live: boolean }) {
+  let base = 0;
+  let bonus = 0;
+  for (const t of tally) {
+    base += t.base;
+    bonus += t.bonus;
+  }
+  return (
+    <div className="rube-info" data-testid="run-tally">
+      <h3>{live ? "This run" : "Last run"}</h3>
+      {tally.length === 0 ? (
+        <p>No payouts yet.</p>
+      ) : (
+        <table className="rube-tally">
+          <tbody>
+            {tally.map((t) => (
+              <tr key={t.part}>
+                <td>{partDef(t.part).name}</td>
+                <td className="num" title={`${t.payouts} payouts`}>
+                  {fmt.format(t.payouts)}×
+                </td>
+                <td className="num">+{fmt2.format(t.base)}</td>
+                <td className="num bonus">{t.bonus > 0 ? `+${fmt2.format(t.bonus)}` : ""}</td>
+              </tr>
+            ))}
+            <tr className="total">
+              <td colSpan={2}>Total</td>
+              <td className="num">+{fmt2.format(base)}</td>
+              <td className="num bonus">{bonus > 0 ? `+${fmt2.format(bonus)}` : ""}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+      <p className="rube-dim-note">
+        Coins = payout × marble value × combo.{bonus > 0 ? " Green is the extra from combos." : ""}
+      </p>
     </div>
   );
 }
@@ -328,7 +456,7 @@ function Completion({ game }: { game: GameController }) {
             <b>{coinsText(s.earned)}</b> coins earned
           </li>
           <li>
-            <b>×{s.bestCombo}</b> best combo
+            <b>{s.bestCombo}</b> step best combo ({multText(s.bestCombo)})
           </li>
           <li>
             <b>{minutes}</b> {minutes === 1 ? "minute" : "minutes"} of machine time

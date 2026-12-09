@@ -12,6 +12,8 @@ export { partShapes, partGeometry, canRotate, canFlip, defaultConfig } from "./p
 export type { PartGeometry, MovingBody } from "./parts/describe.js";
 export { SPLITTER_PATTERNS } from "./parts/splitter.js";
 export { comboMultiplier } from "./economy/combo.js";
+export { partScoring, payoutLabel, comboRule, tallyPayouts } from "./economy/scoring.js";
+export type { PartScoring, PartTally, ComboRule } from "./economy/scoring.js";
 export { ECONOMY, grow, partCost, tierCost, nextTierCost, machineCost, nextPartCost, expansionCost, gridSize } from "./economy/costs.js";
 export {
   WORKSHOPS,

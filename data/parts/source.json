@@ -6,6 +6,7 @@
   "baseCost": 0,
   "tierCostBase": 150,
   "blueprintRequired": false,
+  "scoring": {"about": "Drops the marbles. Pays nothing itself; a marble's value multiplies every payout it makes."},
   "stats": {
     "marbleRadius": 0.2,
     "marbleFriction": 0.1,

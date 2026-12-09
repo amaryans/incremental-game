@@ -320,7 +320,7 @@ function ResultLines({ r, def }: { r: ResultView; def: ChallengeDef | undefined 
     target?.type === "allBinsHit"
       ? `${r.binsHit} of ${r.binsTotal} Bins hit`
       : target?.type === "comboAtLeast"
-        ? `Best combo ×${r.maxCombo} (needs ×${target.combo})`
+        ? `Best combo: ${r.maxCombo} steps (needs ${target.combo})`
         : `${fmt2.format(r.output)} coins (needs ${target?.type === "coinsInWindow" ? target.coins : "?"})`;
   return (
     <ul className="rube-result-lines">

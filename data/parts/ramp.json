@@ -5,6 +5,7 @@
   "footprint": { "w": 2, "h": 1 },
   "baseCost": 5,
   "blueprintRequired": false,
+  "scoring": {"about": "Pays nothing. Carries marbles to the parts that pay. A combo survives the ride if the next payout comes within the combo window."},
   "stats": {
     "minLength": 1,
     "maxLength": 4,

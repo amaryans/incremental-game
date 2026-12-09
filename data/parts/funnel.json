@@ -5,6 +5,7 @@
   "footprint": { "w": 3, "h": 2 },
   "baseCost": 15,
   "blueprintRequired": false,
+  "scoring": {"about": "Pays nothing. Gathers marbles into one stream."},
   "stats": {
     "wallThickness": 0.14,
     "gapHalfWidth": 0.27,
