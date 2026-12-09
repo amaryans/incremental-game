@@ -5,10 +5,39 @@ export * from "./rng.js";
 export { createSim, runMachine, validateMachine } from "./sim/sim.js";
 export { FixedStepper } from "./sim/loop.js";
 export { PART_DEFS, partDef, SIM_CONFIG } from "./parts/catalog.js";
-export { partShapes } from "./parts/describe.js";
+export type { ComboConfig, SimConfig } from "./parts/catalog.js";
+
+/** The seed every run of a machine uses, so the game, the viewer and golden replays agree. */
+export const RUN_SEED = 1;
+export { partShapes, partGeometry, canRotate, canFlip, defaultConfig } from "./parts/describe.js";
+export type { PartGeometry, MovingBody } from "./parts/describe.js";
+export { SPLITTER_PATTERNS } from "./parts/splitter.js";
+export { comboMultiplier } from "./economy/combo.js";
+export { ECONOMY, grow, partCost, tierCost, nextTierCost, machineCost, nextPartCost, expansionCost, gridSize } from "./economy/costs.js";
+export {
+  WORKSHOPS,
+  workshopDef,
+  parseWorkshopDef,
+  newWorkshopState,
+  spendable,
+  editProblem,
+  applyEdit,
+  buyTier,
+  buyExpansion,
+  deliveryRemaining,
+  deliver,
+  earn,
+} from "./economy/workshop.js";
+export type { WorkshopDef, WorkshopState, Tiers } from "./economy/workshop.js";
+export { SAVE_VERSION, MIGRATIONS, migrate } from "./persistence/migrations.js";
+export type { Migration } from "./persistence/migrations.js";
+export { newSave, readSave, writeSave } from "./persistence/save.js";
+export type { SaveData, Settings, ChallengeBest, ProductionLine } from "./persistence/save.js";
+export { CODE_PREFIX, encodeMachine, decodeMachine, toBase64Url, fromBase64Url } from "./persistence/codec.js";
+export type { DecodedMachine } from "./persistence/codec.js";
 export { rotatedSize } from "./parts/geometry.js";
 export { MachineEditor, partAt, partBounds, placementProblem } from "./edit/editor.js";
-export type { CellRect } from "./edit/editor.js";
+export type { CellRect, EditGuard } from "./edit/editor.js";
 export type * from "./sim/physics/PhysicsBackend.js";
 export { BODY_STRIDE } from "./sim/physics/PhysicsBackend.js";
 export { RapierBackend } from "./sim/physics/rapier/RapierBackend.js";

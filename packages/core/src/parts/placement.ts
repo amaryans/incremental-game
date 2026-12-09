@@ -27,6 +27,7 @@ export function checkPart(grid: Machine["grid"], p: PlacedPart): CellRect {
   if (!behavior) throw new Error(`Unknown part "${p.part}"`);
   if (!Number.isInteger(p.x) || !Number.isInteger(p.y)) throw new Error(`${where}: position must be whole cells`);
   if (p.rot !== 0 && p.rot !== 1 && p.rot !== 2 && p.rot !== 3) throw new Error(`${where}: rot must be 0-3`);
+  if (behavior.rotatable === false && p.rot !== 0) throw new Error(`${partDef(p.part).name} can't be rotated`);
   behavior.validate(partDef(p.part), p);
   const r = partBounds(p);
   if (r.x < 0 || r.y < 0 || r.x + r.w > grid.w || r.y + r.h > grid.h) throw new Error(`${where}: outside the grid`);

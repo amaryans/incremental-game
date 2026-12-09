@@ -1,0 +1,23 @@
+{
+  "id": "bumper",
+  "name": "Bumper",
+  "workshop": 1,
+  "footprint": { "w": 1, "h": 1 },
+  "baseCost": 25,
+  "tierCostBase": 120,
+  "blueprintRequired": false,
+  "stats": {
+    "radius": 0.3,
+    "restitution": 1.2,
+    "minKick": 6,
+    "maxKick": 14,
+    "cooldownTicks": 30,
+    "minSideways": 0.35,
+    "friction": 0.2
+  },
+  "tiers": [
+    { "payout": 1 },
+    { "payout": 2 },
+    { "payout": 5 }
+  ]
+}

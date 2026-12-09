@@ -1,0 +1,24 @@
+{
+  "id": "domino",
+  "name": "Domino Row",
+  "workshop": 1,
+  "footprint": { "w": 5, "h": 1 },
+  "baseCost": 60,
+  "tierCostBase": 200,
+  "blueprintRequired": false,
+  "stats": {
+    "thickness": 0.1,
+    "height": 0.96,
+    "floorThickness": 0.08,
+    "fallTicks": 10,
+    "delayTicks": 6,
+    "resetTicks": 180,
+    "riseTicks": 20,
+    "friction": 0.3
+  },
+  "tiers": [
+    { "payout": 1 },
+    { "payout": 2 },
+    { "payout": 4 }
+  ]
+}

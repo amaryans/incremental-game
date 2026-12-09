@@ -1,0 +1,50 @@
+{
+  "description": "A funnel feeds an L/L/R splitter that throws marbles into tier 2 bins on either side: two of every three go left, one goes right.",
+  "tiers": {
+    "bin": 2,
+    "splitter": 2
+  },
+  "machine": {
+    "version": 1,
+    "grid": {
+      "w": 16,
+      "h": 12
+    },
+    "parts": [
+      {
+        "part": "source",
+        "x": 7,
+        "y": 0,
+        "rot": 0
+      },
+      {
+        "part": "funnel",
+        "x": 6,
+        "y": 1,
+        "rot": 0
+      },
+      {
+        "part": "splitter",
+        "x": 7,
+        "y": 3,
+        "rot": 0,
+        "config": {
+          "pattern": 1,
+          "flip": 0
+        }
+      },
+      {
+        "part": "bin",
+        "x": 5,
+        "y": 5,
+        "rot": 0
+      },
+      {
+        "part": "bin",
+        "x": 9,
+        "y": 5,
+        "rot": 0
+      }
+    ]
+  }
+}

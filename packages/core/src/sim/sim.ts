@@ -2,10 +2,11 @@
 import { PART_BEHAVIORS } from "../parts/index.js";
 import { SIM_CONFIG, partDef, stat } from "../parts/catalog.js";
 import type { PartContext, PartInstance } from "../parts/behavior.js";
-import { checkPart } from "../parts/placement.js";
+import { checkPart, partBounds } from "../parts/placement.js";
+import { comboMultiplier } from "../economy/combo.js";
 import { Rng } from "../rng.js";
 import { must } from "../util.js";
-import type { LoadOptions, Machine, MarbleState, PartDef, PlacedPart, RunResult, Sim, SimEvent, Snapshot } from "../types.js";
+import type { LoadOptions, Machine, MarbleState, PartBodyState, PartDef, PlacedPart, RunResult, Sim, SimEvent, Snapshot } from "../types.js";
 import { TICKS_PER_SECOND } from "../types.js";
 import { hashFloat64 } from "./hash.js";
 import { BODY_STRIDE } from "./physics/PhysicsBackend.js";
@@ -17,7 +18,19 @@ interface Marble {
   id: number;
   body: BodyHandle;
   value: number;
-  payouts: number;
+  /** Combo chain this marble's payouts go to (its own id). */
+  chain: number;
+}
+
+interface Chain {
+  last: number; // tick of the latest payout
+  count: number; // payouts so far
+}
+
+interface Mover {
+  part: number; // index into machine.parts
+  body: number; // which of the part's moving bodies
+  handle: BodyHandle;
 }
 
 type Owner = { kind: "part"; part: number; shape: number } | { kind: "marble"; id: number };
@@ -62,6 +75,7 @@ class SimImpl implements Sim, PartContext {
   private physics: PhysicsBackend | undefined;
   private machine: Machine = { version: 1, grid: { w: 0, h: 0 }, parts: [] };
   private parts: LoadedPart[] = [];
+  private byIndex: (LoadedPart | undefined)[] = [];
   private rng = new Rng(0);
   private tickNo = 0;
   private coins = 0;
@@ -75,6 +89,12 @@ class SimImpl implements Sim, PartContext {
   private events: SimEvent[] = [];
   private buffer = new Float64Array(0);
   private currentPart = -1;
+  private currentShape = 0; // next shape index for the part being built
+  private stateFresh = false;
+  private readonly chains = new Map<number, Chain>();
+  private nextChain = -1; // chains with no marble count down from -1
+  private movers: Mover[] = [];
+  private cells = new Map<number, LoadedPart>(); // grid cell -> part covering it
 
   constructor(private readonly makeBackend: BackendFactory) {}
 
@@ -97,16 +117,23 @@ class SimImpl implements Sim, PartContext {
     this.payouts = 0;
     this.maxCombo = 0;
     this.nextMarbleId = 1;
+    this.nextChain = -1;
     this.parts = [];
     for (const index of order) {
       const placed = must(machine.parts[index], "placed part");
       const def = partDef(placed.part);
       const behavior = must(PART_BEHAVIORS.get(placed.part), "part behavior");
       this.currentPart = index;
+      this.currentShape = 0;
       const instance = behavior.build(this, def, placed, options.tiers?.[placed.part] ?? 1);
-      this.parts.push({ index, placed, def, instance });
+      const loaded = { index, placed, def, instance };
+      this.parts.push(loaded);
+      this.byIndex[index] = loaded;
+      const r = partBounds(placed);
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) this.cells.set(y * machine.grid.w + x, loaded);
     }
     this.currentPart = -1;
+    this.stateFresh = false;
   }
 
   private get b(): PhysicsBackend {
@@ -132,14 +159,68 @@ class SimImpl implements Sim, PartContext {
     this.b.colliders(body).forEach((c, i) => this.owners.set(c, owner(i)));
   }
 
-  addStaticBody(shapes: ShapeSpec[]): BodyHandle {
+  private get building(): PlacedPart {
+    return must(this.machine.parts[this.currentPart], "placed part (bodies are created only while building)");
+  }
+
+  private addPartBody(type: "static" | "kinematic", origin: Vec2, shapes: ShapeSpec[]): BodyHandle {
     const part = this.currentPart;
-    const placed = must(this.machine.parts[part], "placed part");
+    const placed = this.building;
     // Shapes are in footprint-local cells, already rotated by the behavior.
-    const position = { x: placed.x, y: placed.y };
-    const body = this.b.createBody({ type: "static", position, rotationQuarter: 0, shapes, userData: part });
-    this.track(body, (shape) => ({ kind: "part", part, shape }));
+    const position = { x: placed.x + origin.x, y: placed.y + origin.y };
+    const body = this.b.createBody({ type, position, rotationQuarter: 0, shapes, userData: part });
+    const first = this.currentShape;
+    this.currentShape += shapes.length;
+    this.track(body, (shape) => ({ kind: "part", part, shape: first + shape }));
     return body;
+  }
+
+  addStaticBody(shapes: ShapeSpec[]): BodyHandle {
+    return this.addPartBody("static", { x: 0, y: 0 }, shapes);
+  }
+
+  addKinematicBody(origin: Vec2, shapes: ShapeSpec[]): BodyHandle {
+    const handle = this.addPartBody("kinematic", origin, shapes);
+    const part = this.currentPart;
+    this.movers.push({ part, body: this.movers.filter((m) => m.part === part).length, handle });
+    return handle;
+  }
+
+  setBodyPose(body: BodyHandle, origin: Vec2, angle: number): void {
+    const placed = must(this.machine.parts[this.currentPart], "placed part");
+    this.b.setKinematicTarget(body, { x: placed.x + origin.x, y: placed.y + origin.y }, angle);
+  }
+
+  marble(id: number): MarbleState | null {
+    const m = this.marbles.get(id);
+    if (!m) return null;
+    return this.marbleState(this.readAll(), m);
+  }
+
+  setMarbleVelocity(id: number, v: Vec2): void {
+    const m = this.marbles.get(id);
+    if (!m || this.toRemove.has(id)) return;
+    this.b.setVelocity(m.body, v);
+    this.stateFresh = false;
+  }
+
+  chainOf(marble: number): number {
+    return this.marbles.get(marble)?.chain ?? this.newChain();
+  }
+
+  newChain(): number {
+    return this.nextChain--;
+  }
+
+  trigger(cell: Vec2, chain: number): void {
+    const { w, h } = this.machine.grid;
+    if (cell.x < 0 || cell.y < 0 || cell.x >= w || cell.y >= h) return;
+    const target = this.cells.get(cell.y * w + cell.x);
+    if (!target?.instance.onTrigger) return;
+    const caller = this.currentPart;
+    this.currentPart = target.index;
+    target.instance.onTrigger(this, chain);
+    this.currentPart = caller;
   }
 
   spawnMarble(at: Vec2, value: number): number {
@@ -160,7 +241,8 @@ class SimImpl implements Sim, PartContext {
       userData: id,
     });
     this.track(body, () => ({ kind: "marble", id }));
-    this.marbles.set(id, { id, body, value, payouts: 0 });
+    this.marbles.set(id, { id, body, value, chain: id });
+    this.stateFresh = false;
     this.events.push({ type: "spawn", tick: this.tickNo, part: this.currentPart, marble: id });
     return id;
   }
@@ -168,14 +250,36 @@ class SimImpl implements Sim, PartContext {
   payout(id: number, binValue: number): void {
     const m = this.marbles.get(id);
     if (!m || this.toRemove.has(id)) return;
-    // Payout = bin value x marble value x combo multiplier (combos arrive in M3).
-    const amount = binValue * m.value;
-    m.payouts++;
+    this.credit(m.chain, binValue * m.value, id);
+    this.toRemove.add(id);
+  }
+
+  score(id: number, value: number): void {
+    const m = this.marbles.get(id);
+    if (!m || this.toRemove.has(id)) return;
+    this.credit(m.chain, value * m.value, id);
+  }
+
+  scoreChain(chain: number, value: number, marble = chain > 0 ? chain : 0): void {
+    this.credit(chain, value, marble);
+  }
+
+  /** The payout rule: base x combo multiplier, where the combo continues within the window. */
+  private credit(chainId: number, base: number, marble: number): void {
+    const combo = SIM_CONFIG.combo;
+    let chain = this.chains.get(chainId);
+    if (!chain || this.tickNo - chain.last > combo.windowTicks) {
+      chain = { last: this.tickNo, count: 0 };
+      this.chains.set(chainId, chain);
+    }
+    chain.count++;
+    chain.last = this.tickNo;
+    const multiplier = comboMultiplier(chain.count, combo);
+    const amount = base * multiplier;
     this.coins += amount;
     this.payouts++;
-    this.maxCombo = Math.max(this.maxCombo, m.payouts);
-    this.events.push({ type: "payout", tick: this.tickNo, part: this.currentPart, marble: id, amount, combo: m.payouts });
-    this.toRemove.add(id);
+    this.maxCombo = Math.max(this.maxCombo, chain.count);
+    this.events.push({ type: "payout", tick: this.tickNo, part: this.currentPart, marble, amount, combo: chain.count, multiplier });
   }
 
   private removeMarble(id: number): void {
@@ -185,9 +289,13 @@ class SimImpl implements Sim, PartContext {
     this.b.removeBody(m.body);
     this.live.splice(this.liveIndex(m.body), 1);
     this.marbles.delete(id);
+    this.stateFresh = false;
   }
 
+  /** All body states, read once per change (part behaviors may ask many times a tick). */
   private readAll(): Float64Array {
+    if (this.stateFresh) return this.buffer;
+    this.stateFresh = true;
     const n = this.b.readBodies(this.buffer);
     if (n * BODY_STRIDE !== this.buffer.length) {
       this.buffer = new Float64Array(n * BODY_STRIDE);
@@ -225,17 +333,18 @@ class SimImpl implements Sim, PartContext {
     this.currentPart = -1;
 
     b.step(DT);
+    this.stateFresh = false;
 
     for (const e of b.drainContacts()) {
-      if (!e.started) continue;
       const oa = this.owners.get(e.a);
       const ob = this.owners.get(e.b);
       if (!oa || !ob) continue;
       const [part, marble] = oa.kind === "part" ? [oa, ob] : [ob, oa];
       if (part.kind !== "part" || marble.kind !== "marble") continue;
-      const loaded = this.parts.find((p) => p.index === part.part);
+      const loaded = this.byIndex[part.part];
       this.currentPart = part.part;
-      loaded?.instance.onMarbleContact?.(this, part.shape, marble.id);
+      if (e.started) loaded?.instance.onMarbleContact?.(this, part.shape, marble.id);
+      else loaded?.instance.onMarbleContactEnd?.(this, part.shape, marble.id);
     }
     this.currentPart = -1;
 
@@ -256,6 +365,11 @@ class SimImpl implements Sim, PartContext {
       this.events.push({ type: "lost", tick: this.tickNo, marble: id });
     }
 
+    // Forget combo chains that can no longer continue.
+    if (this.tickNo % 600 === 0) {
+      for (const [id, c] of this.chains) if (this.tickNo - c.last > SIM_CONFIG.combo.windowTicks) this.chains.delete(id);
+    }
+
     this.tickNo++;
   }
 
@@ -265,7 +379,11 @@ class SimImpl implements Sim, PartContext {
     for (const m of this.marbles.values()) {
       marbles.push(this.marbleState(state, m));
     }
-    return { tick: this.tickNo, coins: this.coins, marbles };
+    const bodies: PartBodyState[] = this.movers.map((m) => {
+      const o = this.liveIndex(m.handle) * BODY_STRIDE;
+      return { part: m.part, body: m.body, x: state[o] ?? NaN, y: state[o + 1] ?? NaN, angle: state[o + 2] ?? NaN };
+    });
+    return { tick: this.tickNo, coins: this.coins, marbles, bodies };
   }
 
   drainEvents(): SimEvent[] {
@@ -290,6 +408,11 @@ class SimImpl implements Sim, PartContext {
     this.owners.clear();
     this.toRemove.clear();
     this.events = [];
+    this.chains.clear();
+    this.movers = [];
+    this.byIndex = [];
+    this.cells = new Map();
+    this.stateFresh = false;
   }
 }
 

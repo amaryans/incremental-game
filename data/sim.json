@@ -1,5 +1,6 @@
 {
   "gravity": { "x": 0, "y": 20 },
   "despawnMarginCells": 2,
-  "maxActiveMarbles": 2000
+  "maxActiveMarbles": 2000,
+  "combo": { "windowTicks": 120, "stepBonus": 0.25, "maxMultiplier": 5 }
 }

@@ -1,0 +1,19 @@
+{
+  "id": "funnel",
+  "name": "Funnel",
+  "workshop": 1,
+  "footprint": { "w": 3, "h": 2 },
+  "baseCost": 15,
+  "blueprintRequired": false,
+  "stats": {
+    "wallThickness": 0.14,
+    "gapHalfWidth": 0.27,
+    "neckTop": 1.4,
+    "restitution": 0
+  },
+  "tiers": [
+    { "friction": 0.1 },
+    { "friction": 0.05 },
+    { "friction": 0.02 }
+  ]
+}

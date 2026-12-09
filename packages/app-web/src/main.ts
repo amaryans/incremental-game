@@ -1,19 +1,37 @@
-// Browser entry: wires the core (Sim, editor), the Pixi renderer and the React
-// overlay together. Input is translated to grid cells here and sent to the
-// GameController; the renderer only reads.
-import { RapierBackend } from "@rube/core";
-import type { Machine } from "@rube/core";
+// Browser entry: wires the core (Sim, editor, economy), the Pixi renderer, the
+// React overlay, Howler sounds and the IndexedDB save together. Input is
+// translated to grid cells here and sent to the GameController; the renderer
+// only reads.
+import { RapierBackend, readSave, writeSave } from "@rube/core";
+import type { SaveData } from "@rube/core";
 import { MachineRenderer } from "@rube/render";
-import { GameController, INSETS, mountOverlay } from "@rube/ui";
-import garage from "../../../data/workshops/garage.json" with { type: "json" };
+import { GameController, INSETS, createHowlerAudio, mountOverlay } from "@rube/ui";
+import { openIdbStore, throttledSaver } from "./save-store.js";
+
+/** Reads the save; a damaged or unreadable one is kept aside and the game starts fresh. */
+async function loadSave(store: ReturnType<typeof openIdbStore>): Promise<SaveData> {
+  try {
+    const json = await store.load();
+    return readSave(json === null ? null : JSON.parse(json));
+  } catch (e) {
+    console.error("Could not read the save; starting fresh.", e);
+    return readSave(null);
+  }
+}
 
 async function start(): Promise<void> {
   const stage = document.querySelector<HTMLDivElement>("#stage");
   const ui = document.querySelector<HTMLDivElement>("#ui");
   if (!stage || !ui) throw new Error("index.html is missing #stage or #ui");
 
-  const machine: Machine = { version: 1, grid: garage.grid, parts: [] };
-  const game = new GameController({ machine, tray: garage.tray, makeBackend: () => new RapierBackend() });
+  const store = openIdbStore();
+  const save = await loadSave(store);
+  const game = new GameController({ save, makeBackend: () => new RapierBackend(), audio: createHowlerAudio(save.settings.volume) });
+  const saver = throttledSaver(() => store.save(writeSave({ ...game.toSave(), lastSeenAt: Date.now() })));
+  game.store.subscribe(() => saver.request());
+  // Write right away when the tab hides or closes, so a reload never loses progress.
+  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && void saver.flush());
+  window.addEventListener("pagehide", () => void saver.flush());
   const renderer = await MachineRenderer.create(stage, { manifestUrl: new URL("manifest.json", document.baseURI).href });
   renderer.setInsets(INSETS);
   game.attach(renderer);
@@ -52,7 +70,7 @@ async function start(): Promise<void> {
   requestAnimationFrame(frame);
 
   // Handy for debugging and the browser smoke test.
-  (window as unknown as { rube: unknown }).rube = { game, renderer };
+  (window as unknown as { rube: unknown }).rube = { game, renderer, saveNow: () => saver.flush(), clearSave: () => store.clear() };
 }
 
 start().catch((e: unknown) => {

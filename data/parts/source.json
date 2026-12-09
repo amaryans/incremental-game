@@ -4,6 +4,7 @@
   "workshop": 1,
   "footprint": { "w": 1, "h": 1 },
   "baseCost": 0,
+  "tierCostBase": 150,
   "blueprintRequired": false,
   "stats": {
     "marbleRadius": 0.2,

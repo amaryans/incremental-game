@@ -1,5 +1,6 @@
 // Golden replays: hand-made machines run for 1,800 ticks (30 s) must give
-// byte-identical results on every run and every OS.
+// byte-identical results on every run and every OS. 01-05 date from M1 (Source,
+// Ramp, Bin); 06-10 add the M3 Garage parts and combos.
 //
 // To regenerate after an intentional physics change, run
 //   RUBE_UPDATE_GOLDEN=1 npx vitest run packages/core/test/golden
@@ -37,8 +38,10 @@ const names = readdirSync(machinesDir)
 const actual: Record<string, RunResult> = {};
 
 describe(`golden replays (${backend})`, () => {
-  it("has five golden machines", () => {
-    expect(names).toHaveLength(5);
+  it("has a golden machine for every Garage part", () => {
+    expect(names).toHaveLength(10);
+    const used = new Set(names.flatMap((n) => (JSON.parse(readFileSync(join(machinesDir, `${n}.json`), "utf8")) as GoldenFile).machine.parts.map((p) => p.part)));
+    expect([...used].sort()).toEqual(["bin", "bumper", "domino", "funnel", "ramp", "seesaw", "source", "splitter"]);
   });
 
   it.each(names)("%s", async (name) => {

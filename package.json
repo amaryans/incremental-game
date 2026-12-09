@@ -18,7 +18,8 @@
     "dev": "npm run dev -w @rube/app-web",
     "check": "npm run lint && npm run typecheck && npm test",
     "perf": "npm run perf -w @rube/perf --",
-    "e2e": "node test/e2e/build-and-run.mjs"
+    "e2e": "node test/e2e/build-and-run.mjs",
+    "balance:garage": "tsx tools/balance-sim/src/garage.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

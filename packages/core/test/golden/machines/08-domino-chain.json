@@ -1,0 +1,58 @@
+{
+  "description": "A marble topples a Domino Row whose last domino triggers a second row: ten domino payouts on one marble's chain (combo x3.25), then marbles roll over the fallen rows into a funnel and bin. Rows only stand back up once no marble is on them.",
+  "machine": {
+    "version": 1,
+    "grid": {
+      "w": 16,
+      "h": 12
+    },
+    "parts": [
+      {
+        "part": "source",
+        "x": 0,
+        "y": 0,
+        "rot": 0
+      },
+      {
+        "part": "ramp",
+        "x": 0,
+        "y": 2,
+        "rot": 0,
+        "config": {
+          "length": 2,
+          "flip": 0
+        }
+      },
+      {
+        "part": "domino",
+        "x": 2,
+        "y": 3,
+        "rot": 0,
+        "config": {
+          "flip": 0
+        }
+      },
+      {
+        "part": "domino",
+        "x": 7,
+        "y": 3,
+        "rot": 0,
+        "config": {
+          "flip": 0
+        }
+      },
+      {
+        "part": "funnel",
+        "x": 11,
+        "y": 4,
+        "rot": 0
+      },
+      {
+        "part": "bin",
+        "x": 12,
+        "y": 6,
+        "rot": 0
+      }
+    ]
+  }
+}

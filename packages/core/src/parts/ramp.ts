@@ -12,6 +12,8 @@ function length(def: Parameters<PartBehavior["size"]>[0], placed: Parameters<Par
 
 export const rampBehavior: PartBehavior = {
   id: "ramp",
+  flippable: true,
+  defaults: (def) => ({ length: def.footprint.w, flip: 0 }),
   size: (def, placed) => ({ w: length(def, placed), h: def.footprint.h }),
   validate(def, placed) {
     length(def, placed);
