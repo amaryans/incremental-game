@@ -79,7 +79,7 @@ async function start(): Promise<void> {
     for (const e of sim.drainEvents()) {
       if (e.type !== "payout") continue;
       combo = Math.max(combo, e.combo);
-      renderer.payout(e.part, e.amount, e.combo);
+      renderer.payout(e.part, e.amount, e.combo, e.multiplier);
     }
     renderer.setSnapshots(prev, curr);
     show();

@@ -103,6 +103,11 @@ describe("GameController: the M2 'done when' path", () => {
     expect(game.state.mode).toBe("build");
     expect(game.state.coins).toBe(10_000 - 15 + game.state.runCoins);
     expect(view.curr).toBeNull();
+    // The run's breakdown stays up in build mode: every coin came from the Bin, no combos.
+    const n = game.state.runCoins;
+    expect(game.state.runTally).toEqual([{ part: "bin", payouts: n, base: n, bonus: 0 }]);
+    await game.toggleRun();
+    expect(game.state.runTally).toEqual([]);
   });
 });
 

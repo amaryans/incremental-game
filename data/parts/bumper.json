@@ -6,6 +6,7 @@
   "baseCost": 25,
   "tierCostBase": 120,
   "blueprintRequired": false,
+  "scoring": {"per": "hit", "about": "Pays on every hit (with a short cooldown) and kicks the marble on, so its combo keeps going."},
   "stats": {
     "radius": 0.3,
     "restitution": 1.2,

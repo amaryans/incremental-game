@@ -8,7 +8,7 @@ import splitterJson from "../../../../data/parts/splitter.json" with { type: "js
 import rampJson from "../../../../data/parts/ramp.json" with { type: "json" };
 import sourceJson from "../../../../data/parts/source.json" with { type: "json" };
 import simJson from "../../../../data/sim.json" with { type: "json" };
-import type { PartDef, PartId, Tier, TierStats } from "../types.js";
+import type { PartDef, PartId, PartScoringDef, Tier, TierStats } from "../types.js";
 import type { Vec2 } from "../sim/physics/PhysicsBackend.js";
 
 function fail(id: string, msg: string): never {
@@ -21,6 +21,24 @@ function numbers(id: string, field: string, value: unknown): Record<string, numb
     if (typeof v !== "number" || !Number.isFinite(v)) fail(id, `${field}.${k} must be a number`);
   }
   return value as Record<string, number>;
+}
+
+const PAYOUT_UNITS = ["marble", "hit", "domino"] as const;
+
+function parseScoring(id: string, value: unknown, tiers: readonly TierStats[]): PartScoringDef {
+  if (typeof value !== "object" || value === null) fail(id, "scoring must be an object");
+  const s = value as Record<string, unknown>;
+  if (typeof s["about"] !== "string" || s["about"] === "") fail(id, "scoring.about must be a non-empty string");
+  const per = s["per"];
+  const pays = tiers.some((t) => t["payout"] !== undefined);
+  if (per === undefined) {
+    if (pays) fail(id, "tiers have a payout, so scoring.per must say what it is paid per");
+    return { about: s["about"] };
+  }
+  const unit = PAYOUT_UNITS.find((u) => u === per);
+  if (!unit) fail(id, `scoring.per must be one of ${PAYOUT_UNITS.join(", ")}`);
+  if (!tiers.every((t) => typeof t["payout"] === "number")) fail(id, "scoring.per needs a payout on every tier");
+  return { per: unit, about: s["about"] };
 }
 
 /** Validates the shape of a part JSON file and returns it as a PartDef. */
@@ -45,6 +63,7 @@ export function parsePartDef(json: unknown): PartDef {
   const tiers = j["tiers"];
   if (!Array.isArray(tiers) || tiers.length !== 3) fail(id, "tiers must have exactly 3 entries");
   const t = tiers.map((x, i) => numbers(id, `tiers[${i}]`, x)) as [TierStats, TierStats, TierStats];
+  const scoring = parseScoring(id, j["scoring"], t);
   return {
     id,
     name: j["name"],
@@ -54,6 +73,7 @@ export function parsePartDef(json: unknown): PartDef {
     tiers: t,
     stats: numbers(id, "stats", j["stats"]),
     blueprintRequired: j["blueprintRequired"],
+    scoring,
     ...(tierCostBase === undefined ? {} : { tierCostBase }),
   };
 }

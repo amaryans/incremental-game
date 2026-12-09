@@ -38,6 +38,7 @@ import {
   partBounds,
   partDef,
   playerParts,
+  tallyPayouts,
   recordRun,
   spendable,
   trayLeft,
@@ -57,6 +58,7 @@ import type {
   RecordedRun,
   Rot,
   SaveData,
+  PartTally,
   Settings,
   Sim,
   Snapshot,
@@ -78,7 +80,8 @@ export interface GameView {
   /** The first `count` parts are fixed (a challenge's layout); the view marks them. */
   setFixed?(count: number): void;
   setSnapshots(prev: Snapshot | null, curr: Snapshot | null): void;
-  payout(partIndex: number, amount: number, combo: number): void;
+  /** A payout landed: `combo` is the chain's step, `multiplier` what that step applied. */
+  payout(partIndex: number, amount: number, combo: number, multiplier: number): void;
   clearPopups(): void;
   render(alpha: number, animDt: number, dt: number): void;
 }
@@ -152,6 +155,11 @@ export interface GameState {
   runCoins: number;
   /** Longest combo of the run in progress. */
   runCombo: number;
+  /**
+   * Where the current (or last) run's coins came from, per part type, most
+   * coins first. Kept after the run stops so build mode can show it.
+   */
+  runTally: PartTally[];
   tick: number;
   marbles: number;
   /** Price of the next copy of each tray part. */
@@ -242,6 +250,8 @@ export class GameController {
   private ws: WorkshopState;
   private tiers: Tiers;
   private sim: Sim | null = null;
+  /** Coins per part type for the run in progress (or the last one). */
+  private readonly tally = new Map<PartId, PartTally>();
   private runId = 0;
   private prev: Snapshot | null = null;
   private curr: Snapshot | null = null;
@@ -277,6 +287,7 @@ export class GameController {
       coins: 0,
       runCoins: 0,
       runCombo: 0,
+      runTally: [],
       tick: 0,
       marbles: 0,
       costs: {},
@@ -873,6 +884,7 @@ export class GameController {
       ctx.tracker = new ChallengeTracker(ctx.def, this.machine);
       this.syncChallenge();
     }
+    this.tally.clear();
     this.store.set({
       mode: "run",
       loading: true,
@@ -884,6 +896,7 @@ export class GameController {
       result: null,
       runCoins: 0,
       runCombo: 0,
+      runTally: [],
       tick: 0,
       marbles: 0,
     });
@@ -912,6 +925,10 @@ export class GameController {
     this.prev = null;
     this.view?.setSnapshots(null, this.curr);
     this.store.set({ loading: false });
+  }
+
+  private tallyView(): PartTally[] {
+    return [...this.tally.values()].map((t) => ({ ...t })).sort((a, b) => b.base + b.bonus - (a.base + a.bonus));
   }
 
   private stopRun(): void {
@@ -952,11 +969,12 @@ export class GameController {
       tick++;
       const events = sim.drainEvents();
       ctx.tracker.observe(events);
+      tallyPayouts(this.tally, this.machine, events);
     }
     this.prev = null;
     this.curr = sim.snapshot();
     this.view?.setSnapshots(null, this.curr);
-    this.store.set({ tick: this.curr.tick, marbles: this.curr.marbles.length, runCoins: ctx.tracker.coins, runCombo: ctx.tracker.maxCombo });
+    this.store.set({ tick: this.curr.tick, marbles: this.curr.marbles.length, runCoins: ctx.tracker.coins, runCombo: ctx.tracker.maxCombo, runTally: this.tallyView() });
     this.finishChallenge();
   }
 
@@ -1044,9 +1062,11 @@ export class GameController {
       if (e.type !== "payout") continue;
       earned += e.amount;
       combo = Math.max(combo, e.combo);
-      this.view?.payout(e.part, e.amount, e.combo);
+      this.view?.payout(e.part, e.amount, e.combo, e.multiplier);
       this.audio?.payout(e.combo);
     }
+    const paid = earned > 0;
+    if (paid) tallyPayouts(this.tally, this.machine, events);
     // Only the Bench banks coins; challenge and sandbox payouts are for show and score.
     if (ctx.kind === "bench") this.ws = earn(this.ws, earned, combo, n);
     if (tracker) {
@@ -1057,6 +1077,7 @@ export class GameController {
     this.store.set({
       runCoins: this.curr.coins,
       runCombo: Math.max(this.state.runCombo, combo),
+      ...(paid ? { runTally: this.tallyView() } : {}),
       tick: this.curr.tick,
       marbles: this.curr.marbles.length,
       coins: this.ws.coins,

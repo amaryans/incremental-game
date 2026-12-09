@@ -6,6 +6,7 @@
   "baseCost": 40,
   "tierCostBase": 100,
   "blueprintRequired": false,
+  "scoring": {"about": "Pays nothing. Sends marbles left and right in turn."},
   "stats": {
     "floorTop": 0.8,
     "floorThickness": 0.12,

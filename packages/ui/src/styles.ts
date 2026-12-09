@@ -110,6 +110,22 @@ export const OVERLAY_CSS = `
 .rube-histogram .you { font-size: 8px; fill: #2B2622; font-weight: bold; }
 .rube-histogram .rube-stat { font-size: 11px; }
 .rube-center { justify-content: center; }
+.rube-item .pays { font-size: 11px; color: #8a6a1c; font-weight: bold; }
+.rube-item .pays.none { color: #6b5a3a; font-weight: normal; font-style: italic; opacity: 0.8; }
+.rube-info { font-size: 12px; line-height: 1.35; padding: 6px 8px; border-radius: 6px; background: rgba(176,141,87,0.14); border: 1px solid rgba(176,141,87,0.6); }
+.rube-info h3 { margin: 0 0 3px; font-size: 12px; color: #B87333; letter-spacing: 0.08em; text-transform: uppercase; }
+.rube-info p { margin: 0 0 3px; }
+.rube-info-pay b { color: #8a6a1c; }
+.rube-info-pay.none { font-style: italic; }
+.rube-info-tiers { opacity: 0.75; }
+.rube-info-tiers .on { font-weight: bold; text-decoration: underline; }
+.rube-formula { font-weight: bold; text-align: center; padding: 2px 0; border-top: 1px dashed #B08D57; border-bottom: 1px dashed #B08D57; }
+.rube-tally { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rube-tally td { padding: 1px 2px; }
+.rube-tally .num { text-align: right; white-space: nowrap; }
+.rube-tally .bonus { color: #4F8A7B; font-weight: bold; }
+.rube-tally .total td { border-top: 1px solid #B08D57; font-weight: bold; }
+.rube-dim-note { font-size: 11px; opacity: 0.75; font-style: italic; }
 .rube-help-note { font-size: 12px; margin: 4px 0; font-style: italic; opacity: 0.85; }
 `;
 
