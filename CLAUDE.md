@@ -46,18 +46,20 @@ packages/
     src/sim/                 world setup, fixed-step loop
     src/sim/physics/         PhysicsBackend interface + contract tests
     src/sim/physics/rapier/  the ONLY folder allowed to import @dimforge/*
+    src/sim/loop.ts          FixedStepper: frame time -> whole ticks + render alpha
+    src/edit/                build-mode commands: placement checks, MachineEditor (undo/redo)
     src/parts/               one file per part behavior
     src/economy/             costs, payouts, combos, patents, offline
     src/persistence/         save format, migrations, machine codec
     src/rng.ts, src/types.ts
     test/golden/             saved machines + expected results
   render/        PixiJS renderer; reads Sim snapshots only
-  ui/            React overlay: tray, menus, HUD
+  ui/            React overlay (tray, menus, HUD) + GameController (input -> core commands)
   app-web/       browser entry (Vite)
   app-desktop/   Electron main + preload + Steam adapter
 data/            parts/, workshops/, challenges/ JSON (all tuning lives here)
-tools/           balance-sim/, level-editor/
-assets/          sprites + manifest.json (added in milestone 2)
+tools/           balance-sim/, level-editor/, perf/
+assets/          sprites + manifest.json (schema: packages/render/src/manifest.ts)
 ```
 
 - UI sends commands into core; the renderer only reads snapshots.
@@ -94,6 +96,8 @@ Node 22.12+ (see `.nvmrc`), npm workspaces. Run from the repo root.
 | `npm run build` | Build every workspace that has a build (app-web via Vite) |
 | `npm run dev` | Vite dev server for `packages/app-web` |
 | `npm run check` | lint + typecheck + test, run before every commit |
+| `npm run perf` | Headless 2,000-marble tick benchmark; fails over the p95 budget in `tools/perf/budget.json` |
+| `npm run e2e` | Browser smoke test (Playwright): build Source → Ramp → Bin, run, see coins. Needs `npm run build` first |
 
 Tests live in `packages/*/test/**/*.test.ts` (or next to source as `*.test.ts`) and
 `test/` at the root.
@@ -113,6 +117,7 @@ Tests live in `packages/*/test/**/*.test.ts` (or next to source as `*.test.ts`) 
 
 ## CI
 
-- `.github/workflows/ci.yml`: lint, typecheck, test and build on Ubuntu, Windows and macOS.
+- `.github/workflows/ci.yml`: lint, typecheck, test and build on Ubuntu, Windows and macOS; plus the
+  perf benchmark and the browser smoke test on Ubuntu.
 - `.github/workflows/pages.yml`: deploys the web build to GitHub Pages (main at the site
   root, each PR at `/pr-preview/pr-<n>/`).

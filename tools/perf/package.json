@@ -1,0 +1,14 @@
+{
+  "name": "@rube/perf",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Headless 2,000-marble Sim benchmark. Guards the spec's performance budget.",
+  "type": "module",
+  "scripts": {
+    "perf": "tsx src/cli.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@rube/core": "0.0.0"
+  }
+}

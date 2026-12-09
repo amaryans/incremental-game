@@ -1,2 +1,22 @@
-// Placeholder. See docs/SPEC.md, "Build plan".
-export {};
+// @rube/ui: React overlay (tray, HUD, run controls) and the input controller
+// that sends player commands into core.
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { Overlay } from "./Overlay.js";
+import type { GameController } from "./controller/GameController.js";
+import { injectStyles } from "./styles.js";
+
+export { GameController, defaultTool, SPEEDS } from "./controller/GameController.js";
+export type { GameState, GameView, GameOptions, Tool, Speed, Mods } from "./controller/GameController.js";
+export { createStore, useStore } from "./store.js";
+export type { Store } from "./store.js";
+export { INSETS, OVERLAY_CSS, injectStyles } from "./styles.js";
+export { Overlay };
+
+/** Mounts the overlay into `el` (which should sit above the canvas). Returns an unmount function. */
+export function mountOverlay(el: HTMLElement, game: GameController): () => void {
+  injectStyles(el.ownerDocument);
+  const root = createRoot(el);
+  root.render(createElement(Overlay, { game }));
+  return () => root.unmount();
+}

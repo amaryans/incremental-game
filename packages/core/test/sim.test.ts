@@ -144,3 +144,11 @@ describe("determinism", () => {
     sim.dispose();
   });
 });
+
+describe("LoadOptions.maxSources", () => {
+  it("allows several Sources for benchmarks and test rigs", async () => {
+    const m = machine([source(1, 0), source(5, 0)]);
+    const { events } = await run(m, 1, { maxSources: 2 });
+    expect(events.filter((e) => e.type === "spawn")).toHaveLength(2);
+  });
+});

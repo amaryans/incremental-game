@@ -61,6 +61,7 @@ Dec 8, 2026 · @Austin
 3. **Animate in code, not in frames:** gears, fans and pendulums are separate layers that the renderer rotates or moves. One clean sprite per moving piece, far easier to generate consistently.
 4. **Human cleanup pass** on every asset: trim, fix edges, align to the grid, match the palette.
 5. **Asset manifest** (`assets/manifest.json`) maps each part id and tier to its sprite layers, anchor points and draw order. Missing art falls back to flat placeholder shapes, so code never blocks on art.
+   Schema (validated by `packages/render/src/manifest.ts`): `{ version: 1, cellPx: 128, parts: { <partId>: { "1"|"2"|"3": { layers: [{ src, anchor?, at?, z?, motion? }] } } } }`. `src` is relative to the manifest; `anchor` is the image pivot (0..1); `at` is where the pivot sits in cells from the unrotated footprint's top-left; `z` is draw order. `motion` is `{ kind: "spin", turnsPerSecond }` (gears, fans) or `{ kind: "swing", amplitudeDeg, periodSeconds }` (pendulums), animated by the renderer while a machine runs. A missing tier uses the nearest lower tier. The renderer applies rotation and flip to sprite layers; flat fallbacks are drawn from the part's own collider geometry (`partShapes` in core), so they always match the physics.
 
 ### Launch note
 
@@ -78,6 +79,7 @@ The loop has no way to earn that bypasses building, so a better machine is alway
 
 - **Build mode (paused).** Grid-snapped placement, rotate, drag, delete, undo/redo. The simulation does not run while editing. A ghost preview shows each part's path or arc.
 - **Run mode.** The machine drops marbles from its Source at a fixed rate. Marbles hit parts, trigger chain reactions, and end in Bins that pay out. Speed controls: 1x, 2x, 4x, plus a pause and step-one-tick button for debugging.
+- **Controls (M2).** Tray buttons or keys 1–3 pick a part; click places it (the tool stays selected, except the Source, which is one per machine). R rotates, F mirrors a ramp, [ and ] change ramp length, drag moves a placed part, right-click deletes, Delete removes the selected part, Esc drops the tool. Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes. Space starts a run from build mode and pauses or resumes in run mode; . steps one tick; 1–3 pick 1x/2x/4x while running; Esc returns to build. The ghost is verdigris when valid and signal red with the reason shown when not. Build mode draws the Source's drop line; arcs for launchers come with those parts.
 - **Payout feedback.** Each payout pops as floating coin numbers at the bin. Combos (one marble triggering 3+ payouts) get escalating sound pitch and particle bursts.
 
 ### Idle layer
@@ -266,7 +268,8 @@ Rapier is the starting engine, but nothing outside one adapter folder may know t
 
 ### Performance budgets
 
-- 2,000 active marbles at 60 Hz on a mid-range laptop; beyond that, Bins and Furnaces cull aggressively.
+- 2,000 active marbles at 60 Hz on a mid-range laptop; beyond that, Bins and Furnaces cull aggressively. The Sim caps active marbles at `maxActiveMarbles` in `data/sim.json`.
+- **Measured (M2):** the headless benchmark (`npm run perf`, `tools/perf/`) keeps the 2,000-marble cap full and times 300 ticks. In a 4-core cloud container under Node 22 the deterministic Rapier build takes about 7.5–8.5 ms per tick on average, with p95 between 9 and 12.5 ms. The original 8 ms p95 guess would fail on every run, so the CI gate is set in `tools/perf/budget.json` (see its README for the current value and why). The sim alone uses about half a 60 Hz frame at the cap, which leaves room for rendering at 1x; at 2x and 4x with 2,000 marbles the run drops frames rather than ticks (the fixed-step loop caps ticks per frame and the Sim stays exact).
 - Particles and coin popups are render-only and never touch the simulation.
 - Production lines don't simulate offline or in the background; they use measured coins per minute.
 
@@ -284,8 +287,10 @@ rube/
     core/                    # pure TS, runs in Node and browser
       src/
         sim/                 # world setup, fixed-step loop
+          loop.ts            # FixedStepper: frame time -> whole ticks + render alpha
           physics/           # PhysicsBackend interface + contract tests
             rapier/          # the ONLY folder allowed to import Rapier
+        edit/                # build-mode commands: placement checks, MachineEditor (undo/redo)
         parts/               # one file per part behavior (ramp.ts, bin.ts, ...)
         economy/             # costs, payouts, combos, patents, offline
         persistence/         # save format, migrations, machine codec
@@ -294,7 +299,7 @@ rube/
       test/
         golden/              # saved machines + expected results
     render/                  # PixiJS renderer, reads snapshots only
-    ui/                      # React overlay: tray, menus, HUD
+    ui/                      # React overlay (tray, menus, HUD) + GameController (input -> core commands)
     app-web/                 # browser entry (itch.io demo)
     app-desktop/             # Electron main + preload + Steam adapter
   data/
@@ -303,6 +308,7 @@ rube/
     challenges/*.json        # puzzle layouts and targets
   tools/
     balance-sim/             # headless scripted-player pacing check
+    perf/                    # headless 2,000-marble tick benchmark (npm run perf)
     level-editor/            # dev-only in-game editor mode
 ```
 
@@ -351,7 +357,8 @@ interface RunResult {
 interface Sim {
   // Async because the physics engine loads its WASM on first use. Validates the
   // machine (grid bounds, overlaps, one Source) and throws on bad input.
-  load(machine: Machine, seed: number, options?: { tiers?: Partial<Record<PartId, 1 | 2 | 3>> }): Promise<void>;
+  // options.maxSources (default 1) lets benchmarks and test rigs load several Sources.
+  load(machine: Machine, seed: number, options?: { tiers?: Partial<Record<PartId, 1 | 2 | 3>>; maxSources?: number }): Promise<void>;
   step(): void;                  // exactly one 1/60 s tick
   snapshot(): Snapshot;          // tick, coins, marble positions for the renderer
   drainEvents(): SimEvent[];     // spawn, payout, lost (combos and triggers later)
@@ -455,6 +462,8 @@ Create packages/render (PixiJS) and packages/ui (React overlay) and wire them in
 ```
 
 Done when: a player can build a working Source → Ramp → Bin machine in the browser in under 30 seconds and watch coins tick up.
+
+Built as: `@rube/render` (`MachineRenderer`, Pixi v8), `@rube/ui` (`GameController` plus the React `Overlay`), wired in `packages/app-web/src/main.ts`. Build-mode editing lives in core (`edit/editor.ts`) so it is unit tested and shared with the future desktop app. The grid size and tray come from `data/workshops/garage.json`. `npm run e2e` (Playwright, also in CI) builds the machine with the mouse and keyboard and checks that coins arrive; coins are a running total for the session until M3 adds the economy and saving.
 
 ### Art track (in parallel with M1–M3)
 

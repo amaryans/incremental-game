@@ -2,7 +2,7 @@
 import { PART_BEHAVIORS } from "../parts/index.js";
 import { SIM_CONFIG, partDef, stat } from "../parts/catalog.js";
 import type { PartContext, PartInstance } from "../parts/behavior.js";
-import { rotatedSize } from "../parts/geometry.js";
+import { checkPart } from "../parts/placement.js";
 import { Rng } from "../rng.js";
 import { must } from "../util.js";
 import type { LoadOptions, Machine, MarbleState, PartDef, PlacedPart, RunResult, Sim, SimEvent, Snapshot } from "../types.js";
@@ -30,32 +30,25 @@ interface LoadedPart {
 }
 
 /** Validates a machine and returns its part indexes in stable creation order. */
-export function validateMachine(machine: Machine): number[] {
+export function validateMachine(machine: Machine, options: Pick<LoadOptions, "maxSources"> = {}): number[] {
   const { w, h } = machine.grid;
   if (machine.version !== 1) throw new Error(`Unsupported machine version ${String(machine.version)}`);
   if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) throw new Error("Grid size must be positive integers");
   const occupied = new Map<number, number>();
   let sources = 0;
   machine.parts.forEach((p, i) => {
-    const where = `${p.part} at (${p.x}, ${p.y})`;
-    const behavior = PART_BEHAVIORS.get(p.part);
-    if (!behavior) throw new Error(`Unknown part "${p.part}"`);
-    const def = partDef(p.part);
-    if (!Number.isInteger(p.x) || !Number.isInteger(p.y)) throw new Error(`${where}: position must be whole cells`);
-    if (p.rot !== 0 && p.rot !== 1 && p.rot !== 2 && p.rot !== 3) throw new Error(`${where}: rot must be 0-3`);
-    behavior.validate(def, p);
-    const size = rotatedSize(behavior.size(def, p), p.rot);
-    if (p.x < 0 || p.y < 0 || p.x + size.w > w || p.y + size.h > h) throw new Error(`${where}: outside the grid`);
-    for (let y = p.y; y < p.y + size.h; y++) {
-      for (let x = p.x; x < p.x + size.w; x++) {
+    const r = checkPart(machine.grid, p);
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
         const other = occupied.get(y * w + x);
-        if (other !== undefined) throw new Error(`${where}: overlaps part ${other} at (${x}, ${y})`);
+        if (other !== undefined) throw new Error(`${p.part} at (${p.x}, ${p.y}): overlaps part ${other} at (${x}, ${y})`);
         occupied.set(y * w + x, i);
       }
     }
     if (p.part === "source") sources++;
   });
-  if (sources > 1) throw new Error("A machine may have only one Marble Source");
+  const maxSources = options.maxSources ?? 1;
+  if (sources > maxSources) throw new Error(maxSources === 1 ? "A machine may have only one Marble Source" : `At most ${maxSources} Marble Sources`);
   // Stable order: grid position (row, then column), then part id, then listing.
   return machine.parts
     .map((p, i) => ({ p, i }))
@@ -92,7 +85,7 @@ class SimImpl implements Sim, PartContext {
   }
 
   async load(machine: Machine, seed: number, options: LoadOptions = {}): Promise<void> {
-    const order = validateMachine(machine);
+    const order = validateMachine(machine, options);
     this.dispose();
     const backend = this.makeBackend();
     await backend.init(SIM_CONFIG.gravity);

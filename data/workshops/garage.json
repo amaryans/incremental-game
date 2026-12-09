@@ -1,0 +1,8 @@
+{
+  "id": "garage",
+  "name": "The Garage",
+  "workshop": 1,
+  "grid": { "w": 16, "h": 12 },
+  "deliveryGoal": 1000,
+  "tray": ["source", "ramp", "bin"]
+}
