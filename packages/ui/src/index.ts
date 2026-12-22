@@ -12,6 +12,7 @@ export type { GameState, GameView, GameOptions, GameAudio, Tool, Speed, Mods, Sc
 export { STEAM_WISHLIST_URL, ScoreHistogram, Stars } from "./screens.js";
 export type { OverlayOptions };
 export { createHowlerAudio, clinkWav, comboRate } from "./audio.js";
+export { ICONS } from "./icons.js";
 export { createStore, useStore } from "./store.js";
 export type { Store } from "./store.js";
 export { INSETS, OVERLAY_CSS, injectStyles } from "./styles.js";

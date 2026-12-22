@@ -329,6 +329,7 @@ rube/
     render/                  # PixiJS renderer, reads snapshots only
     ui/                      # React overlay (tray, menus, HUD) + GameController (input -> core commands)
     app-web/                 # browser entry (itch.io demo)
+    app-room/                # experiment: third-person 3D test room (see below)
     app-desktop/             # Electron main + preload + Steam adapter
   data/
     parts/*.json             # one file per part, tuning values
@@ -568,6 +569,18 @@ Done when: a full playthrough takes 6–10 hours in playtests and the finale run
 - Ask it to write the tests first for any core change, and to run the golden replays after every physics change.
 - Keep docs/SPEC.md as the source of truth: when a design decision changes, update the spec in the same commit.
 
+## Experiment: third-person test room
+
+**A test of whether building by hand in third person is fun, before choosing an engine or changing the game.** `packages/app-room` is a separate page; the 2D game, its demo build and its saves are untouched. Nothing else in this spec assumes third person until the test is judged.
+
+- **Same game underneath.** The room drives the same core, economy and `GameController` as the 2D game. `MachineView` implements the `GameView` interface with Three.js, extruding each part from the collider shapes core reports, so a machine gives the identical result in both. The machine stays flat on its frame; only the room around it is 3D.
+- **The room.** A 16×12 frame on the wall at 0.45 m per cell, a lever (start and stop), a workbench (tiers and wider frame), a hopper that delivers coins to a stand-in Grand Contraption, and a catwalk. All art is simple shapes made in code.
+- **Controls.** WASD walks, Shift runs, Space jumps, the mouse looks and aims. 1–8 hold a part, click places it centred on the crosshair, holding click moves a part, right-click removes, R turns, F mirrors, P changes a splitter's pattern, the wheel sets ramp length (otherwise camera distance), Q puts the part away, Z undoes and Shift+Z redoes. E uses what is nearby, G works the lever from anywhere, V rides a marble, 1–3 set the speed while running, Esc frees the mouse.
+- **Differences from the Garage.** It starts with 400 coins instead of 30, so every part can be tried within minutes, and has no challenges. Its save is its own (`localStorage`, `rube-test-room`).
+- **Then decide:** keep third person in Three.js and rewrite this spec around it, move to Unreal with the room as the blueprint, or stay 2D and delete the package.
+
+Run it with `npm run dev -w @rube/app-room`; GitHub Pages serves it at `room/` beside the game.
+
 ## Decisions and open questions
 
 | Topic | Decision | Date |
@@ -576,6 +589,7 @@ Done when: a full playthrough takes 6–10 hours in playtests and the finale run
 | Theme | Eccentric inventors' society, kept | Dec 8, 2026 |
 | Physics | Start with Rapier's deterministic build behind a swappable PhysicsBackend; optimize or swap engines later | Dec 8, 2026 |
 | Price | $5.99, no microtransactions | Dec 8, 2026 |
+| Third person | Test it in a small Three.js room on the current core before choosing an engine | Dec 22, 2026 |
 
 Still open, deferred until after the demo:
 

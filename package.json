@@ -19,6 +19,7 @@
     "check": "npm run lint && npm run typecheck && npm test",
     "perf": "npm run perf -w @rube/perf --",
     "e2e": "node test/e2e/build-and-run.mjs",
+    "e2e:room": "node test/e2e/room.mjs",
     "balance:garage": "tsx tools/balance-sim/src/garage.ts"
   },
   "devDependencies": {
