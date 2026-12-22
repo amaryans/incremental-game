@@ -57,6 +57,7 @@ packages/
   render/        PixiJS renderer; reads Sim snapshots only
   ui/            React overlay (tray, menus, HUD) + GameController (input -> core commands)
   app-web/       browser entry (Vite)
+  app-room/      experiment: third-person 3D test room (Three.js) on the same core and GameController
   app-desktop/   Electron main + preload + Steam adapter
 data/            parts/, workshops/, challenges/ JSON (all tuning lives here)
 tools/           balance-sim/, level-editor/ (dev-only, /editor.html), perf/
@@ -99,6 +100,7 @@ Node 22.12+ (see `.nvmrc`), npm workspaces. Run from the repo root.
 | `npm run check` | lint + typecheck + test, run before every commit |
 | `npm run perf` | Headless 2,000-marble tick benchmark; fails over the p95 budget in `tools/perf/budget.json` |
 | `npm run e2e` | Browser smoke test (Playwright) on the production build from a static folder: title screen and settings, build Source → Ramp → Bin, run, see coins, export a code, reload and keep the save, solve all 8 challenges for 3 stars. Needs `npm run build` first |
+| `npm run e2e:room` | Browser test of the third-person test room (walk, aim, build, run, ride, save). Needs `npm run build -w @rube/app-room` first |
 | `npm run balance:garage` | Scripted-player Garage pacing estimate (rerun after changing prices in `data/`) |
 
 The dev machine viewer (paste a machine code or pick a golden replay, watch it run, compare hashes) is at
@@ -128,4 +130,4 @@ Tests live in `packages/*/test/**/*.test.ts` (or next to source as `*.test.ts`) 
 - `.github/workflows/ci.yml`: lint, typecheck, test and build on Ubuntu, Windows and macOS; plus the
   perf benchmark and the browser smoke test on Ubuntu.
 - `.github/workflows/pages.yml`: deploys the web build to GitHub Pages (main at the site
-  root, each PR at `/pr-preview/pr-<n>/`).
+  root, each PR at `/pr-preview/pr-<n>/`), with the third-person test room at `room/` under each.

@@ -1,6 +1,7 @@
 # Publishes the web build to GitHub Pages:
 #   main      -> https://<owner>.github.io/<repo>/
 #   each PR   -> https://<owner>.github.io/<repo>/pr-preview/pr-<number>/
+# The third-person test room (packages/app-room) sits beside the game at room/.
 # Both deploy to the gh-pages branch. Repo setup: Settings > Pages > Source:
 # "Deploy from a branch", branch gh-pages, folder / (root).
 name: Pages
@@ -35,6 +36,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build -w @rube/app-web
+      - run: npm run build -w @rube/app-room
+      - run: cp -r packages/app-room/dist packages/app-web/dist/room
       - uses: actions/upload-artifact@v7
         with:
           name: web-build

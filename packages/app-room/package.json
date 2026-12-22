@@ -1,0 +1,24 @@
+{
+  "name": "@rube/app-room",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Experiment: a third-person 3D test room around the Garage machine (Three.js).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@rube/core": "0.0.0",
+    "@rube/ui": "0.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0"
+  }
+}
